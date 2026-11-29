@@ -78,12 +78,21 @@ class CustomerServiceControllerTest extends TestCase
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);
-            DB::table('work_orders')->insert([
+            $workOrderId = DB::table('work_orders')->insertGetId([
                 'work_order_number' => 'WO-PORTAL-001',
                 'customer_id' => $customerId,
                 'vehicle_id' => $vehicleId,
                 'status' => 'in_progress',
                 'complaint' => 'Rem perlu diperiksa',
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+            DB::table('work_order_services')->insert([
+                'work_order_id' => $workOrderId,
+                'service_name' => 'Pemeriksaan rem',
+                'quantity' => 1,
+                'unit_price' => 25000,
+                'subtotal' => 25000,
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);
@@ -113,6 +122,24 @@ class CustomerServiceControllerTest extends TestCase
                 'quantity' => 1,
                 'unit_price' => 45000,
                 'subtotal' => 45000,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+            $pendingSaleId = DB::table('sales')->insertGetId([
+                'invoice_number' => 'INV-PORTAL-PENDING',
+                'customer_id' => $customerId,
+                'status' => 'pending',
+                'subtotal' => 15000,
+                'total' => 15000,
+                'sold_at' => $now,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+            DB::table('payments')->insert([
+                'sale_id' => $pendingSaleId,
+                'payment_method' => 'cash',
+                'amount' => 15000,
+                'status' => 'pending',
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);
@@ -191,8 +218,45 @@ class CustomerServiceControllerTest extends TestCase
                 ->assertSee('Oli Pelumas Uji')
                 ->assertSee('Rp 45.000')
                 ->assertSee('Bengkel Portal')
+                ->assertSee(route('user.riwayat.detail', [
+                    'tenant' => $tenant->getTenantKey(),
+                    'code' => 'WO-PORTAL-001',
+                ]), false)
                 ->assertDontSee('WO-OTHER-001')
                 ->assertDontSee('Konsumen Lain');
+
+            $this->get(route('user.riwayat.detail', [
+                'tenant' => $tenant->getTenantKey(),
+                'code' => 'WO-PORTAL-001',
+            ]))
+                ->assertOk()
+                ->assertSee('Detail Work Order')
+                ->assertSee('Pemeriksaan rem')
+                ->assertSee('B 1234 TEST')
+                ->assertSee('Cetak / Lihat Struk')
+                ->assertSee(route('user.bengkel.detail', ['id' => $tenant->getTenantKey()]), false);
+
+            $this->get(route('user.riwayat.detail', [
+                'tenant' => $tenant->getTenantKey(),
+                'code' => 'INV-PORTAL-001',
+            ]))
+                ->assertOk()
+                ->assertSee('Detail Invoice')
+                ->assertSee('Oli Pelumas Uji')
+                ->assertSee('Rp 45.000');
+
+            $this->get(route('user.riwayat.detail', [
+                'tenant' => $tenant->getTenantKey(),
+                'code' => 'INV-PORTAL-PENDING',
+            ]))
+                ->assertOk()
+                ->assertSee('Menunggu pembayaran')
+                ->assertSee('Lanjutkan Pembayaran');
+
+            $this->get(route('user.riwayat.detail', [
+                'tenant' => $tenant->getTenantKey(),
+                'code' => 'WO-OTHER-001',
+            ]))->assertNotFound();
         } finally {
             $tenant->delete();
         }

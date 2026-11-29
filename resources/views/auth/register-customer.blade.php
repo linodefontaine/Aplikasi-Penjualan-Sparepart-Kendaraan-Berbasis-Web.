@@ -11,6 +11,19 @@
 <body class="bg-[#0b0f19] text-gray-200 min-h-screen flex items-center justify-center font-sans py-10">
 
     <div class="bg-[#111827] border border-gray-700/80 p-8 md:p-10 rounded-3xl shadow-2xl w-full max-w-lg relative">
+        @php
+            $backUrl = route('home');
+            $backLabel = '← Kembali ke Beranda';
+
+            if (auth()->check() && auth()->user()->role === 'Super Admin') {
+                $backUrl = route('superadmin.tenant');
+                $backLabel = '← Kembali ke Manajemen Tenant';
+            } elseif (auth()->check() && in_array(auth()->user()->role, ['Pelanggan', 'Owner'], true)) {
+                $backUrl = route('user.menu');
+                $backLabel = '← Kembali ke Menu Utama';
+            }
+        @endphp
+        <a href="{{ $backUrl }}" class="mb-5 inline-flex text-xs text-slate-400 transition hover:text-amber-400">{{ $backLabel }}</a>
 
         <div class="text-center mb-6">
             <div

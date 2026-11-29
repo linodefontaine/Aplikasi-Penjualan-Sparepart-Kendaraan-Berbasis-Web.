@@ -110,7 +110,7 @@
                     <h2 class="text-base font-bold text-white">Daftar Bengkel Langganan</h2>
                     <p class="text-xs text-gray-400 mt-0.5">Kelola daftar tenant yang terdaftar pada platform.</p>
                 </div>
-                <a href="{{ route('register') }}"
+                <a href="{{ route('tenant.create') }}"
                     class="inline-flex w-fit items-center bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-4 py-2 rounded-xl shadow transition">
                     + Daftarkan Bengkel Baru
                 </a>
@@ -133,6 +133,7 @@
                             @php
                                 $status = $tenant->getAttribute('status') ?? 'active';
                                 [$statusLabel, $statusClass] = match ($status) {
+                                    'pending', 'pending_payment' => ['MENUNGGU PEMBAYARAN', 'border-amber-500/30 bg-amber-500/20 text-amber-300'],
                                     'inactive' => ['NONAKTIF', 'border-yellow-500/30 bg-yellow-500/20 text-yellow-300'],
                                     'banned' => ['DIBLOKIR', 'border-red-500/30 bg-red-500/20 text-red-300'],
                                     default => ['AKTIF', 'border-emerald-500/30 bg-emerald-500/20 text-emerald-400'],
@@ -165,6 +166,9 @@
                                                 @method('PATCH')
                                                 <label class="sr-only" for="tenant-status-{{ $tenant->getTenantKey() }}">Status tenant</label>
                                                 <select id="tenant-status-{{ $tenant->getTenantKey() }}" name="status" class="w-full rounded-lg border border-gray-700 bg-[#1f2937] px-2 py-2 text-[11px] text-white">
+                                                    @if (in_array($status, ['pending', 'pending_payment'], true))
+                                                        <option value="" selected disabled>Menunggu pembayaran</option>
+                                                    @endif
                                                     <option value="active" @selected($status === 'active')>Aktifkan</option>
                                                     <option value="inactive" @selected($status === 'inactive')>Nonaktifkan</option>
                                                     <option value="banned" @selected($status === 'banned')>Blokir</option>
@@ -199,6 +203,7 @@
                     @php
                         $status = $tenant->getAttribute('status') ?? 'active';
                         [$statusLabel, $statusClass] = match ($status) {
+                            'pending', 'pending_payment' => ['MENUNGGU PEMBAYARAN', 'border-amber-500/30 bg-amber-500/20 text-amber-300'],
                             'inactive' => ['NONAKTIF', 'border-yellow-500/30 bg-yellow-500/20 text-yellow-300'],
                             'banned' => ['DIBLOKIR', 'border-red-500/30 bg-red-500/20 text-red-300'],
                             default => ['AKTIF', 'border-emerald-500/30 bg-emerald-500/20 text-emerald-400'],
@@ -239,6 +244,9 @@
                                     @csrf
                                     @method('PATCH')
                                     <select name="status" aria-label="Status tenant" class="w-full rounded-lg border border-gray-700 bg-[#1f2937] px-3 py-2 text-xs text-white">
+                                        @if (in_array($status, ['pending', 'pending_payment'], true))
+                                            <option value="" selected disabled>Menunggu pembayaran</option>
+                                        @endif
                                         <option value="active" @selected($status === 'active')>Aktifkan</option>
                                         <option value="inactive" @selected($status === 'inactive')>Nonaktifkan</option>
                                         <option value="banned" @selected($status === 'banned')>Blokir</option>

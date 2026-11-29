@@ -13,6 +13,7 @@
 
     <!-- Card Container Login -->
     <div class="bg-[#111827] border border-gray-700 p-10 rounded-3xl shadow-2xl w-full max-w-md">
+        <a href="{{ route('home') }}" class="mb-5 inline-flex text-xs text-slate-400 transition hover:text-amber-400">← Kembali ke Beranda</a>
 
         <!-- Logo & Brand -->
         <div class="text-center mb-8">

@@ -11,6 +11,20 @@
 <body class="bg-[#0b0f19] text-gray-200 min-h-screen flex items-center justify-center font-sans py-10">
 
     <div class="bg-[#111827] border border-gray-700/80 p-8 md:p-10 rounded-3xl shadow-2xl w-full max-w-lg mx-4">
+        @php
+            $backUrl = route('home');
+            $backLabel = '← Kembali ke Beranda';
+
+            if (auth()->check() && auth()->user()->role === 'Super Admin') {
+                $backUrl = route('superadmin.tenant');
+                $backLabel = '← Kembali ke Manajemen Tenant';
+            } elseif (auth()->check() && in_array(auth()->user()->role, ['Pelanggan', 'Owner'], true)) {
+                $backUrl = route('user.menu');
+                $backLabel = '← Kembali ke Menu Utama';
+            }
+        @endphp
+        <a href="{{ $backUrl }}" class="mb-5 inline-flex text-xs text-slate-400 transition hover:text-amber-400">{{ $backLabel }}</a>
+
         <div class="text-center mb-6">
             <div class="w-12 h-12 bg-amber-700 rounded-2xl mx-auto flex items-center justify-center shadow-lg shadow-amber-900/30 mb-3">
                 <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -18,14 +32,22 @@
                 </svg>
             </div>
             <h1 class="text-lg font-bold text-white tracking-wide">Daftarkan Tenant Bengkel</h1>
-            <p class="text-xs text-gray-400 mt-1">Akun utama Anda akan menjadi akun pemilik bengkel.</p>
+            <p class="text-xs text-gray-400 mt-1">
+                @if (auth()->user()->role === 'Super Admin')
+                    Tambahkan tenant bengkel baru secara langsung oleh Super Admin.
+                @else
+                    Akun utama Anda akan menjadi akun pemilik bengkel.
+                @endif
+            </p>
         </div>
 
-        <div class="mb-5 rounded-xl border border-gray-700 bg-[#1f2937] px-4 py-3 text-xs">
-            <p class="text-gray-400">Akun utama</p>
-            <p class="mt-1 font-medium text-white">{{ auth()->user()->name }}</p>
-            <p class="mt-0.5 text-gray-400">{{ auth()->user()->phone ?: auth()->user()->email }}</p>
-        </div>
+        @if (auth()->user()->role !== 'Super Admin')
+            <div class="mb-5 rounded-xl border border-gray-700 bg-[#1f2937] px-4 py-3 text-xs">
+                <p class="text-gray-400">Akun utama</p>
+                <p class="mt-1 font-medium text-white">{{ auth()->user()->name }}</p>
+                <p class="mt-0.5 text-gray-400">{{ auth()->user()->phone ?: auth()->user()->email }}</p>
+            </div>
+        @endif
 
         <form action="{{ route('tenant.store') }}" method="POST" class="space-y-4">
             @csrf
@@ -37,7 +59,7 @@
             @endif
 
             <div class="space-y-1.5">
-                <label for="tenant_name" class="block text-xs font-medium text-gray-300">Nama Bengkel Anda</label>
+                <label for="tenant_name" class="block text-xs font-medium text-gray-300">{{ auth()->user()->role === 'Super Admin' ? 'Nama Bengkel' : 'Nama Bengkel Anda' }}</label>
                 <input id="tenant_name" type="text" name="tenant_name" value="{{ old('tenant_name') }}" placeholder="Contoh: Bengkel Amahay" required
                     class="w-full bg-[#1f2937] border border-gray-700/80 rounded-xl px-4 py-3 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-amber-400 transition">
             </div>
@@ -69,7 +91,7 @@
 
             <button type="submit"
                 class="w-full bg-amber-700 hover:bg-amber-800 text-white font-medium py-3 rounded-xl shadow-lg shadow-amber-900/30 transition duration-200 text-sm mt-2">
-                Lanjut ke Pembayaran
+                {{ auth()->user()->role === 'Super Admin' ? 'Simpan & Aktifkan Tenant' : 'Lanjut ke Pembayaran' }}
             </button>
         </form>
 
