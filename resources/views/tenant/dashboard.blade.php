@@ -103,6 +103,12 @@
             </div>
         </header>
 
+        @if (session('success'))
+            <p role="status" class="mx-4 mt-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-300 sm:mx-6 lg:mx-8">
+                {{ session('success') }}
+            </p>
+        @endif
+
         <nav aria-label="Navigasi tenant" class="md:hidden flex items-center gap-2 overflow-x-auto border-b border-gray-700 bg-[#111827] px-4 py-3 text-xs text-gray-400">
             <a href="{{ route('owner.home') }}" class="shrink-0 rounded-lg px-3 py-2 {{ request()->routeIs('owner.home') ? 'bg-amber-500/10 text-amber-300 border border-amber-500/30' : 'hover:bg-[#1f2937] hover:text-white' }}">Dashboard</a>
             <a href="{{ route('owner.antrean') }}" class="shrink-0 rounded-lg px-3 py-2 {{ request()->routeIs('owner.antrean') ? 'bg-amber-500/10 text-amber-300 border border-amber-500/30' : 'hover:bg-[#1f2937] hover:text-white' }}">Antrean</a>

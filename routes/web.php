@@ -72,6 +72,13 @@ Route::middleware(['auth', 'role:Owner'])->prefix('tenant')->name('tenant.')->gr
         ->name('checkout.simulate');
 });
 
+Route::middleware(['auth', 'role:Pelanggan,Owner'])->prefix('tenant')->name('tenant.')->group(function () {
+    Route::get('/payment/{tenant}', [SubscriptionBillingController::class, 'registrationPayment'])
+        ->name('payment.show');
+    Route::post('/payment/{tenant}/simulasi', [SubscriptionBillingController::class, 'simulateRegistrationPayment'])
+        ->name('payment.simulate');
+});
+
 /*
 |--------------------------------------------------------------------------
 | AREA KONSUMEN / PENGGUNA BENGKEL
@@ -109,6 +116,10 @@ Route::middleware(['auth', 'role:Pelanggan,Owner'])->prefix('user-menu')->name('
     // Halaman Edit Profil & Motor
     Route::get('/profil/edit', [CustomerProfileController::class, 'edit'])->name('profil.edit');
     Route::patch('/profil/edit', [CustomerProfileController::class, 'update'])->name('profil.update');
+
+    Route::get('/riwayat/{tenant}/{code}', [CustomerServiceController::class, 'historyDetail'])
+        ->where('code', '[A-Za-z0-9-]+')
+        ->name('riwayat.detail');
 
 });
 

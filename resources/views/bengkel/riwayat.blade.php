@@ -80,39 +80,35 @@
                             'waiting' => 'bg-blue-500/10 text-blue-400 border-blue-500/20',
                             default => 'bg-gray-500/10 text-gray-400 border-gray-500/20',
                         };
+                        $historyCode = $workOrder->entry_type === 'sale'
+                            ? $workOrder->invoice_number
+                            : $workOrder->work_order_number;
                     @endphp
-                    <div class="bg-[#111827] border border-gray-800/80 rounded-2xl p-5 shadow-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                        <div>
-                            <div class="flex items-center gap-2 mb-1.5">
-                                <span class="text-[10px] {{ $statusStyle }} font-semibold px-2.5 py-0.5 rounded-md border">{{ $workOrder->status_label }}</span>
-                                <span class="text-[10px] text-gray-400">{{ \Illuminate\Support\Carbon::parse($workOrder->created_at)->timezone('Asia/Jakarta')->locale('id')->translatedFormat('d M Y • H:i') }} WIB</span>
+                    <a href="{{ route('user.riwayat.detail', ['tenant' => $workOrder->tenant_id, 'code' => $historyCode]) }}"
+                        class="group block rounded-2xl bg-[#111827] border border-gray-800/80 p-5 shadow-lg transition duration-200 hover:-translate-y-0.5 hover:border-blue-500/60 hover:bg-[#141d2e] hover:shadow-blue-950/30 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-[#0b0f19]">
+                        <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                            <div class="min-w-0">
+                                <div class="flex flex-wrap items-center gap-2 mb-1.5">
+                                    <span class="text-[10px] {{ $statusStyle }} font-semibold px-2.5 py-0.5 rounded-md border">{{ $workOrder->status_label }}</span>
+                                    <span class="text-[10px] text-gray-400">{{ \Illuminate\Support\Carbon::parse($workOrder->created_at)->timezone('Asia/Jakarta')->locale('id')->translatedFormat('d M Y • H:i') }} WIB</span>
+                                </div>
+                                @if ($workOrder->entry_type === 'sale')
+                                    <h3 class="text-sm font-bold text-white group-hover:text-blue-200">Transaksi Sparepart / Jasa</h3>
+                                @else
+                                    <h3 class="text-sm font-bold text-white group-hover:text-blue-200">
+                                        {{ $workOrder->vehicle_brand }} {{ $workOrder->vehicle_model }} {{ $workOrder->vehicle_year }}
+                                        <span class="text-xs font-normal text-gray-400">({{ $workOrder->license_plate }})</span>
+                                    </h3>
+                                @endif
+                                <p class="text-xs text-gray-400 mt-0.5">{{ $workOrder->tenant_name }} — {{ $workOrder->service_summary ?: ($workOrder->complaint ?? 'Servis kendaraan') }}</p>
                             </div>
-                            @if ($workOrder->entry_type === 'sale')
-                                <h3 class="text-sm font-bold text-white">Transaksi Sparepart / Jasa</h3>
-                            @else
-                                <h3 class="text-sm font-bold text-white">
-                                    {{ $workOrder->vehicle_brand }} {{ $workOrder->vehicle_model }} {{ $workOrder->vehicle_year }}
-                                    <span class="text-xs font-normal text-gray-400">({{ $workOrder->license_plate }})</span>
-                                </h3>
-                            @endif
-                            <p class="text-xs text-gray-400 mt-0.5">{{ $workOrder->tenant_name }} — {{ $workOrder->service_summary ?: $workOrder->complaint ?: 'Servis kendaraan' }}</p>
+                            <div class="text-left md:text-right w-full md:w-auto flex md:flex-col justify-between items-center md:items-end border-t md:border-t-0 pt-3 md:pt-0 border-gray-800">
+                                <span class="text-xs font-bold text-blue-400">Rp {{ number_format((float) $workOrder->total, 0, ',', '.') }}</span>
+                                <span class="mt-2 text-[10px] text-gray-400">{{ $historyCode }}</span>
+                            </div>
                         </div>
-                        <div class="text-left md:text-right w-full md:w-auto flex md:flex-col justify-between items-center md:items-end border-t md:border-t-0 pt-3 md:pt-0 border-gray-800">
-                            <span class="text-xs font-bold text-blue-400">Rp {{ number_format((float) $workOrder->total, 0, ',', '.') }}</span>
-                            <span class="mt-2 text-[10px] text-gray-400">{{ $workOrder->work_order_number }}</span>
-                        </div>
-                    </div>
-                    @if ($workOrder->entry_type === 'sale' && $workOrder->can_pay)
-                        <a href="{{ route('user.bengkel.pembayaran', ['id' => $workOrder->tenant_id, 'invoice' => $workOrder->invoice_number]) }}" class="inline-flex w-fit rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-700">Bayar Sekarang</a>
-                    @elseif ($workOrder->entry_type === 'sale' && $workOrder->payment_status === 'completed')
-                        <a href="{{ route('user.bengkel.pembayaran', ['id' => $workOrder->tenant_id, 'invoice' => $workOrder->invoice_number]) }}" class="inline-flex w-fit rounded-lg border border-green-500/30 bg-green-500/10 px-4 py-2.5 text-xs font-semibold text-green-300 transition hover:bg-green-500/20">Lihat Struk</a>
-                    @elseif ($workOrder->entry_type === 'work_order' && $workOrder->unpaid_payments->isNotEmpty())
-                        <div class="flex flex-wrap gap-2">
-                            @foreach ($workOrder->unpaid_payments as $payment)
-                                <a href="{{ route('user.bengkel.pembayaran', ['id' => $payment->tenant_id, 'invoice' => $payment->invoice_number]) }}" class="inline-flex rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-700">Bayar Sekarang · {{ $payment->invoice_number }}</a>
-                            @endforeach
-                        </div>
-                    @endif
+                        <span class="mt-4 inline-flex items-center gap-1 text-[11px] font-semibold text-blue-300 transition group-hover:gap-2 group-hover:text-blue-200">Lihat Detail &amp; Struk <span aria-hidden="true">→</span></span>
+                    </a>
                 @empty
                     <div class="bg-[#111827] border border-gray-800/80 rounded-2xl p-8 text-center shadow-lg">
                         <p class="text-sm font-medium text-white">Belum ada riwayat servis untuk akun Anda.</p>

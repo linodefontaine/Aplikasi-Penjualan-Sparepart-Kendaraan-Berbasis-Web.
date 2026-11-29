@@ -33,6 +33,152 @@ class CustomerServiceController extends Controller
         ]);
     }
 
+    public function historyDetail(Request $request, string $tenantId, string $code): View
+    {
+        $tenant = Tenant::query()->with('domains')->findOrFail($tenantId);
+        abort_unless($tenant->isActive(), 404);
+
+        $email = $this->customerEmail($request->user()->email);
+        $phoneCandidates = $this->phoneCandidates($request->user()->phone);
+
+        $detail = $tenant->run(function () use ($request, $tenant, $email, $phoneCandidates, $code): ?array {
+            $customerIds = $this->customerIds($request->user(), $email, $phoneCandidates);
+            if ($customerIds->isEmpty()) {
+                return null;
+            }
+
+            $workOrder = DB::table('work_orders')
+                ->join('customers', 'customers.id', '=', 'work_orders.customer_id')
+                ->join('vehicles', 'vehicles.id', '=', 'work_orders.vehicle_id')
+                ->leftJoin('employees', 'employees.id', '=', 'work_orders.mechanic_id')
+                ->whereIn('work_orders.customer_id', $customerIds)
+                ->where('work_orders.work_order_number', $code)
+                ->first([
+                    'work_orders.*',
+                    'customers.name as customer_name',
+                    'vehicles.license_plate',
+                    'vehicles.brand as vehicle_brand',
+                    'vehicles.model as vehicle_model',
+                    'vehicles.year as vehicle_year',
+                    'employees.name as mechanic_name',
+                ]);
+
+            if ($workOrder !== null) {
+                $services = DB::table('work_order_services')
+                    ->where('work_order_id', $workOrder->id)
+                    ->get(['service_name', 'quantity', 'unit_price', 'subtotal']);
+                $workOrderParts = DB::table('work_order_parts')
+                    ->where('work_order_id', $workOrder->id)
+                    ->get(['sku', 'part_name', 'quantity', 'unit_price', 'subtotal']);
+                $sales = DB::table('sales')
+                    ->where('work_order_id', $workOrder->id)
+                    ->where(function (Builder $query) use ($workOrder): void {
+                        $query->whereNull('customer_id')
+                            ->orWhere('customer_id', $workOrder->customer_id);
+                    })
+                    ->orderBy('created_at')
+                    ->get();
+                $payments = DB::table('payments')
+                    ->whereIn('sale_id', $sales->pluck('id'))
+                    ->orderByDesc('id')
+                    ->get()
+                    ->unique('sale_id')
+                    ->keyBy('sale_id');
+                $saleItems = DB::table('sale_items')
+                    ->whereIn('sale_id', $sales->pluck('id'))
+                    ->get()
+                    ->groupBy('sale_id');
+
+                $sales = $sales->map(function (object $sale) use ($payments, $saleItems, $request): object {
+                    $sale->payment = $payments->get($sale->id);
+                    $sale->items = $saleItems->get($sale->id, collect());
+                    $sale->can_pay = $sale->status === 'pending'
+                        && $sale->payment?->status === 'pending'
+                        && (int) $sale->customer_id === (int) $request->user()->getKey();
+
+                    return $sale;
+                });
+
+                return [
+                    'tenant' => $tenant,
+                    'entryType' => 'work_order',
+                    'record' => $workOrder,
+                    'services' => $services,
+                    'workOrderParts' => $workOrderParts,
+                    'sales' => $sales,
+                    'items' => collect(),
+                    'payment' => null,
+                    'workOrder' => null,
+                    'total' => $sales->isNotEmpty()
+                        ? $sales->sum('total')
+                        : $services->sum('subtotal') + $workOrderParts->sum('subtotal'),
+                ];
+            }
+
+            $sale = DB::table('sales')
+                ->join('customers', 'customers.id', '=', 'sales.customer_id')
+                ->whereIn('sales.customer_id', $customerIds)
+                ->where('sales.invoice_number', $code)
+                ->first([
+                    'sales.*',
+                    'customers.name as customer_name',
+                    'customers.central_user_id',
+                ]);
+
+            if ($sale === null) {
+                return null;
+            }
+
+            $payment = DB::table('payments')
+                ->where('sale_id', $sale->id)
+                ->orderByDesc('id')
+                ->first();
+            $items = DB::table('sale_items')
+                ->where('sale_id', $sale->id)
+                ->get();
+            $workOrder = $sale->work_order_id === null
+                ? null
+                : DB::table('work_orders')
+                    ->join('vehicles', 'vehicles.id', '=', 'work_orders.vehicle_id')
+                    ->where('work_orders.id', $sale->work_order_id)
+                    ->whereIn('work_orders.customer_id', $customerIds)
+                    ->first([
+                        'work_orders.id',
+                        'work_orders.work_order_number',
+                        'work_orders.status',
+                        'work_orders.customer_id',
+                        'work_orders.vehicle_id',
+                        'work_orders.complaint',
+                        'work_orders.created_at',
+                        'vehicles.license_plate',
+                        'vehicles.brand as vehicle_brand',
+                        'vehicles.model as vehicle_model',
+                        'vehicles.year as vehicle_year',
+                    ]);
+
+            $sale->can_pay = $sale->status === 'pending'
+                && $payment?->status === 'pending'
+                && (int) $sale->central_user_id === (int) $request->user()->getKey();
+
+            return [
+                'tenant' => $tenant,
+                'entryType' => 'sale',
+                'record' => $sale,
+                'services' => collect(),
+                'workOrderParts' => collect(),
+                'sales' => collect(),
+                'items' => $items,
+                'payment' => $payment,
+                'workOrder' => $workOrder,
+                'total' => $sale->total,
+            ];
+        });
+
+        abort_if($detail === null, 404);
+
+        return view('bengkel.riwayat-detail', $detail);
+    }
+
     /**
      * @return Collection<int, object>
      */
@@ -117,6 +263,7 @@ class CustomerServiceController extends Controller
 
                     $workOrderIds = $workOrders->pluck('id');
                     $servicesByOrder = collect();
+                    $partsByOrder = collect();
                     $salesByOrder = collect();
                     $unpaidSalesByOrder = collect();
 
@@ -124,6 +271,10 @@ class CustomerServiceController extends Controller
                         $servicesByOrder = DB::table('work_order_services')
                             ->whereIn('work_order_id', $workOrderIds)
                             ->get(['work_order_id', 'service_name', 'subtotal'])
+                            ->groupBy('work_order_id');
+                        $partsByOrder = DB::table('work_order_parts')
+                            ->whereIn('work_order_id', $workOrderIds)
+                            ->get(['work_order_id', 'part_name', 'subtotal'])
                             ->groupBy('work_order_id');
                         $salesByOrder = DB::table('sales')
                             ->whereIn('work_order_id', $workOrderIds)
@@ -149,13 +300,17 @@ class CustomerServiceController extends Controller
                             ->groupBy('work_order_id');
                     }
 
-                    $entries = $workOrders->map(function (object $workOrder) use ($tenant, $servicesByOrder, $salesByOrder, $unpaidSalesByOrder): object {
+                    $entries = $workOrders->map(function (object $workOrder) use ($tenant, $servicesByOrder, $partsByOrder, $salesByOrder, $unpaidSalesByOrder): object {
                         $services = $servicesByOrder->get($workOrder->id, collect());
+                        $parts = $partsByOrder->get($workOrder->id, collect());
                         $saleTotal = $salesByOrder->get($workOrder->id)?->total;
                         $workOrder->entry_type = 'work_order';
                         $workOrder->tenant_name = $tenant->getAttribute('tenant_name');
-                        $workOrder->service_summary = $services->pluck('service_name')->join(', ');
-                        $workOrder->total = $saleTotal ?? $services->sum('subtotal');
+                        $workOrder->tenant_id = $tenant->getTenantKey();
+                        $workOrder->service_summary = $services->pluck('service_name')
+                            ->concat($parts->pluck('part_name'))
+                            ->join(', ');
+                        $workOrder->total = $saleTotal ?? ($services->sum('subtotal') + $parts->sum('subtotal'));
                         $workOrder->unpaid_payments = $unpaidSalesByOrder
                             ->get($workOrder->id, collect())
                             ->map(fn (object $sale): object => (object) [
@@ -240,6 +395,31 @@ class CustomerServiceController extends Controller
         }
 
         return mb_strtolower($email);
+    }
+
+    /**
+     * @param  list<string>  $phoneCandidates
+     * @return Collection<int, int>
+     */
+    private function customerIds(User $user, ?string $email, array $phoneCandidates): Collection
+    {
+        return DB::table('customers')
+            ->where(function (Builder $query) use ($user, $email, $phoneCandidates): void {
+                $query->where('central_user_id', $user->getKey())
+                    ->orWhere(function (Builder $query) use ($email, $phoneCandidates): void {
+                        $query->whereNull('central_user_id')
+                            ->where(function (Builder $query) use ($email, $phoneCandidates): void {
+                                if ($email !== null) {
+                                    $query->whereRaw('LOWER(email) = ?', [$email]);
+                                } elseif ($phoneCandidates !== []) {
+                                    $this->wherePhoneMatches($query, $phoneCandidates);
+                                } else {
+                                    $query->whereRaw('1 = 0');
+                                }
+                            });
+                    });
+            })
+            ->pluck('id');
     }
 
     /**

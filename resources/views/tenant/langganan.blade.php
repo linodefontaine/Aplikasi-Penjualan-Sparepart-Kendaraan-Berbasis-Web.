@@ -68,6 +68,12 @@
                                             QRIS
                                         @elseif ($invoice->payment_method === 'virtual_account')
                                             Virtual Account
+                                        @elseif ($invoice->payment_method === 'va_bca')
+                                            Virtual Account BCA
+                                        @elseif ($invoice->payment_method === 'va_bri')
+                                            Virtual Account BRI
+                                        @elseif ($invoice->payment_method === 'va_mandiri')
+                                            Virtual Account Mandiri
                                         @else
                                             -
                                         @endif

@@ -14,6 +14,94 @@ use Illuminate\View\View;
 
 class SubscriptionBillingController extends Controller
 {
+    public function registrationPayment(Request $request, string $tenantId): View|RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless((string) $user->tenant_id === $tenantId, 404);
+
+        $tenant = Tenant::query()->with('domains')->findOrFail($tenantId);
+        if ($tenant->isActive()) {
+            return $user->role === 'Owner'
+                ? redirect()->route('owner.home')
+                : redirect()->route('user.menu');
+        }
+        abort_unless(in_array($tenant->getAttribute('status'), ['pending', 'pending_payment'], true), 404);
+
+        $invoice = DB::table('subscription_invoices')
+            ->where('tenant_id', $tenant->getTenantKey())
+            ->where('status', 'pending')
+            ->orderByDesc('id')
+            ->first();
+        abort_if($invoice === null, 404);
+
+        return view('tenant.payment-paket', [
+            'tenant' => $tenant,
+            'invoice' => $invoice,
+            'domain' => $tenant->domains->first()?->getAttribute('domain'),
+        ]);
+    }
+
+    public function simulateRegistrationPayment(Request $request, string $tenantId): RedirectResponse
+    {
+        $validated = $request->validate([
+            'payment_method' => ['required', Rule::in(['qris', 'va_bca', 'va_bri', 'va_mandiri'])],
+        ]);
+        $user = $request->user();
+        abort_unless((string) $user->tenant_id === $tenantId, 404);
+
+        DB::transaction(function () use ($tenantId, $user, $validated): void {
+            $tenant = Tenant::query()->lockForUpdate()->findOrFail($tenantId);
+            $invoice = DB::table('subscription_invoices')
+                ->where('tenant_id', $tenant->getTenantKey())
+                ->orderByDesc('id')
+                ->lockForUpdate()
+                ->first();
+            abort_if($invoice === null, 404);
+
+            if ($invoice->status === 'paid') {
+                abort_unless($tenant->isActive(), 404);
+                $user->update([
+                    'role' => 'Owner',
+                    'tenant_id' => $tenant->getTenantKey(),
+                ]);
+
+                return;
+            }
+
+            abort_unless(
+                $invoice->status === 'pending'
+                    && in_array($tenant->getAttribute('status'), ['pending', 'pending_payment'], true),
+                404,
+            );
+
+            $periodStartsAt = CarbonImmutable::now();
+            $periodEndsAt = $periodStartsAt->addMonthNoOverflow();
+
+            DB::table('subscription_invoices')
+                ->where('id', $invoice->id)
+                ->update([
+                    'payment_method' => $validated['payment_method'],
+                    'status' => 'paid',
+                    'paid_at' => $periodStartsAt,
+                    'subscription_starts_at' => $periodStartsAt,
+                    'subscription_ends_at' => $periodEndsAt,
+                    'updated_at' => $periodStartsAt,
+                ]);
+
+            $tenant->update([
+                'status' => 'active',
+                'subscription_started_at' => $periodStartsAt,
+                'subscription_ends_at' => $periodEndsAt,
+            ]);
+            $user->update([
+                'role' => 'Owner',
+                'tenant_id' => $tenant->getTenantKey(),
+            ]);
+        });
+
+        return redirect()->route('owner.home')->with('success', 'Pembayaran berhasil disimulasikan. Bengkel Anda telah aktif.');
+    }
+
     public function checkout(Request $request, string $invoice): View|RedirectResponse
     {
         $tenant = Tenant::query()->findOrFail($request->user()->tenant_id);

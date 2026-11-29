@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Stancl\Tenancy\Events\TenantCreated;
@@ -40,9 +41,39 @@ class TenantRegistrationControllerTest extends TestCase
             'role' => 'Pelanggan',
             'tenant_id' => null,
         ]);
+        $this->get(route('register'))
+            ->assertOk()
+            ->assertSee(route('user.menu'), false)
+            ->assertSee('← Kembali ke Menu Utama');
         $this->get(route('user.menu'))
             ->assertOk()
             ->assertSee(route('tenant.create'));
+    }
+
+    public function test_registration_forms_show_back_links_for_the_current_user_role(): void
+    {
+        $this->get(route('register'))
+            ->assertOk()
+            ->assertSee(route('home'), false)
+            ->assertSee('← Kembali ke Beranda');
+
+        $customer = User::factory()->create(['role' => 'Pelanggan']);
+        $this->actingAs($customer)
+            ->get(route('tenant.create'))
+            ->assertOk()
+            ->assertSee(route('user.menu'), false)
+            ->assertSee('← Kembali ke Menu Utama');
+
+        $admin = User::factory()->create(['role' => 'Super Admin']);
+        $this->actingAs($admin)
+            ->get(route('tenant.create'))
+            ->assertOk()
+            ->assertSee(route('superadmin.tenant'), false)
+            ->assertSee('← Kembali ke Manajemen Tenant');
+        $this->get(route('register'))
+            ->assertOk()
+            ->assertSee(route('superadmin.tenant'), false)
+            ->assertSee('← Kembali ke Manajemen Tenant');
     }
 
     public function test_authenticated_main_account_can_create_a_tenant_and_becomes_its_owner(): void
@@ -60,6 +91,7 @@ class TenantRegistrationControllerTest extends TestCase
             ->assertOk()
             ->assertSee('Daftarkan Tenant Bengkel')
             ->assertSee('Pemilik Akun')
+            ->assertSee('Lanjut ke Pembayaran')
             ->assertSeeInOrder([
                 'Starter Tenant — Rp 149rb / bln',
                 'Pro Tenant — Rp 249rb / bln',
@@ -74,41 +106,74 @@ class TenantRegistrationControllerTest extends TestCase
             'subdomain' => 'bengkel-utama',
             'package' => 'starter',
         ]);
-        $invoice = basename((string) parse_url($registrationResponse->headers->get('Location'), PHP_URL_PATH));
-        $registrationResponse->assertRedirect(route('tenant.checkout.show', ['invoice' => $invoice]));
-        $this->get(route('tenant.checkout.show', ['invoice' => $invoice]))
+        $tenant = Tenant::query()->firstOrFail();
+        $invoice = DB::table('subscription_invoices')
+            ->where('tenant_id', $tenant->getTenantKey())
+            ->value('invoice_number');
+        $registrationResponse->assertRedirect(route('tenant.payment.show', ['tenant' => $tenant->getTenantKey()]));
+        $this->assertSame('pending', $tenant->getAttribute('status'));
+        $this->assertDatabaseHas('users', [
+            'id' => $customer->id,
+            'role' => 'Pelanggan',
+            'tenant_id' => $tenant->getTenantKey(),
+        ]);
+        $this->get(route('tenant.payment.show', ['tenant' => $tenant->getTenantKey()]))
             ->assertOk()
             ->assertSee('Bengkel Utama')
+            ->assertSee('bengkel-utama.yuma.yume.tech')
             ->assertSee('Starter Tenant')
             ->assertSee('Rp 149.000')
             ->assertSee($invoice)
             ->assertSee('QRIS')
-            ->assertSee('Virtual Account');
+            ->assertSee('Virtual Account BCA')
+            ->assertSee('Virtual Account BRI')
+            ->assertSee('Virtual Account Mandiri');
+        $this->actingAs(User::factory()->create(['role' => 'Pelanggan']))
+            ->get(route('tenant.payment.show', ['tenant' => $tenant->getTenantKey()]))
+            ->assertNotFound();
+        $this->actingAs($customer)
+            ->from(route('tenant.payment.show', ['tenant' => $tenant->getTenantKey()]))
+            ->post(route('tenant.payment.simulate', ['tenant' => $tenant->getTenantKey()]), [
+                'payment_method' => 'bank-transfer',
+            ])
+            ->assertSessionHasErrors('payment_method');
+        $this->assertSame('Pelanggan', $customer->fresh()->role);
+        $this->assertSame('pending', $tenant->fresh()->getAttribute('status'));
+        $this->actingAs(User::factory()->create(['role' => 'Super Admin']))
+            ->get(route('superadmin.tenant'))
+            ->assertOk()
+            ->assertSee('MENUNGGU PEMBAYARAN');
+        $this->actingAs($customer);
 
-        $tenant = Tenant::query()->firstOrFail();
         $this->assertSame('starter', $tenant->getAttribute('package'));
-        $this->assertSame('pending_payment', $tenant->getAttribute('status'));
-        $this->assertDatabaseHas('users', [
-            'id' => $customer->id,
-            'role' => 'Owner',
-            'tenant_id' => $tenant->getTenantKey(),
-        ]);
         $this->assertDatabaseHas('domains', [
             'domain' => 'bengkel-utama.yuma.yume.tech',
             'tenant_id' => $tenant->getTenantKey(),
         ]);
         $this->get(route('tenant.create'))
-            ->assertRedirect(route('tenant.checkout.show', ['invoice' => $invoice]));
-        $this->post(route('tenant.checkout.simulate', ['invoice' => $invoice]), [
-            'payment_method' => 'qris',
-        ])->assertRedirect(route('owner.home'));
+            ->assertRedirect(route('tenant.payment.show', ['tenant' => $tenant->getTenantKey()]));
+        $this->post(route('tenant.payment.simulate', ['tenant' => $tenant->getTenantKey()]), [
+            'payment_method' => 'va_bca',
+        ])
+            ->assertRedirect(route('owner.home'))
+            ->assertSessionHas('success', 'Pembayaran berhasil disimulasikan. Bengkel Anda telah aktif.');
         $this->assertDatabaseHas('subscription_invoices', [
             'invoice_number' => $invoice,
-            'payment_method' => 'qris',
+            'payment_method' => 'va_bca',
             'status' => 'paid',
             'amount' => 149000,
         ]);
         $this->assertTrue($tenant->fresh()->isActive());
+        $this->assertDatabaseHas('users', [
+            'id' => $customer->id,
+            'role' => 'Owner',
+            'tenant_id' => $tenant->getTenantKey(),
+        ]);
+        $this->get(route('owner.subscription'))
+            ->assertOk()
+            ->assertSee('Starter Tenant')
+            ->assertSee('Virtual Account BCA')
+            ->assertSee('Lunas');
         $this->assertAuthenticatedAs($customer->fresh());
         $this->get(route('tenant.create'))->assertRedirect(route('owner.home'));
         $this->post(route('tenant.store'), [
@@ -150,12 +215,11 @@ class TenantRegistrationControllerTest extends TestCase
             'subdomain' => 'bengkel-host',
             'package' => 'starter',
         ]);
-        $invoice = basename((string) parse_url($response->headers->get('Location'), PHP_URL_PATH));
-
-        $response->assertRedirect(route('tenant.checkout.show', ['invoice' => $invoice]));
+        $tenantId = $customer->fresh()->tenant_id;
+        $response->assertRedirect(route('tenant.payment.show', ['tenant' => $tenantId]));
         $this->assertDatabaseHas('domains', [
             'domain' => 'bengkel-host.yuma.yume.tech',
-            'tenant_id' => $customer->fresh()->tenant_id,
+            'tenant_id' => $tenantId,
         ]);
     }
 
@@ -170,9 +234,12 @@ class TenantRegistrationControllerTest extends TestCase
             'subdomain' => 'bengkel-'.$package,
             'package' => $package,
         ]);
-        $invoice = basename((string) parse_url($response->headers->get('Location'), PHP_URL_PATH));
+        $tenantId = $customer->fresh()->tenant_id;
+        $invoice = DB::table('subscription_invoices')
+            ->where('tenant_id', $tenantId)
+            ->value('invoice_number');
 
-        $response->assertRedirect(route('tenant.checkout.show', ['invoice' => $invoice]));
+        $response->assertRedirect(route('tenant.payment.show', ['tenant' => $tenantId]));
         $this->assertDatabaseHas('subscription_invoices', [
             'invoice_number' => $invoice,
             'package' => $package,

@@ -37,6 +37,54 @@ class SuperAdminManagementTest extends TestCase
             ->assertSee('Pemantauan uptime belum dikonfigurasi.');
     }
 
+    public function test_superadmin_can_create_a_tenant_from_tenant_management(): void
+    {
+        Event::fake([TenantCreated::class]);
+        $admin = User::factory()->create(['role' => 'Super Admin']);
+
+        $this->actingAs($admin)
+            ->get(route('superadmin.tenant'))
+            ->assertOk()
+            ->assertSee(route('tenant.create'), false)
+            ->assertSee('+ Daftarkan Bengkel Baru');
+
+        $this->get(route('tenant.create'))
+            ->assertOk()
+            ->assertSee(route('superadmin.tenant'), false)
+            ->assertSee('← Kembali ke Manajemen Tenant')
+            ->assertSee('Tambahkan tenant bengkel baru secara langsung oleh Super Admin.')
+            ->assertSee('Simpan & Aktifkan Tenant')
+            ->assertDontSee('Akun utama</p>');
+
+        $this->post(route('tenant.store'), [
+            'tenant_name' => 'Bengkel Superadmin',
+            'subdomain' => 'bengkel-superadmin',
+            'package' => 'pro',
+        ])
+            ->assertRedirect(route('superadmin.tenant'))
+            ->assertSessionHas('success', 'Tenant Bengkel Superadmin berhasil dibuat.');
+
+        $tenant = Tenant::query()->where('data->tenant_name', 'Bengkel Superadmin')->firstOrFail();
+        $this->assertSame('active', $tenant->getAttribute('status'));
+        $this->assertSame('pro', $tenant->getAttribute('package'));
+        $this->assertDatabaseHas('domains', [
+            'tenant_id' => $tenant->getTenantKey(),
+            'domain' => 'bengkel-superadmin.yuma.yume.tech',
+        ]);
+        $this->assertDatabaseHas('users', [
+            'id' => $admin->id,
+            'role' => 'Super Admin',
+            'tenant_id' => null,
+        ]);
+        $this->assertDatabaseCount('subscription_invoices', 0);
+
+        $this->get(route('superadmin.tenant'))
+            ->assertOk()
+            ->assertSee('Tenant Bengkel Superadmin berhasil dibuat.')
+            ->assertSee('Bengkel Superadmin');
+        Event::assertDispatched(TenantCreated::class);
+    }
+
     public function test_superadmin_can_edit_own_profile_and_password(): void
     {
         $admin = User::factory()->create([

@@ -36,7 +36,8 @@ class TenantRegistrationController extends Controller
         }
 
         $user = $request->user();
-        abort_unless($user->role === 'Pelanggan' && $user->tenant_id === null, 403);
+        $isSuperAdmin = $user->role === 'Super Admin';
+        abort_unless($isSuperAdmin || ($user->role === 'Pelanggan' && $user->tenant_id === null), 403);
         $baseDomain = $this->tenantBaseDomain($request);
 
         $validated = $request->validate([
@@ -62,35 +63,39 @@ class TenantRegistrationController extends Controller
         $package = $packageCatalog->all()[$validated['package']];
         $tenant = Tenant::create([
             'tenant_name' => $validated['tenant_name'],
-            'phone' => $user->phone,
+            'phone' => $isSuperAdmin ? null : $user->phone,
             'package' => $validated['package'],
-            'status' => 'pending_payment',
+            'status' => $isSuperAdmin ? 'active' : 'pending',
         ]);
-        $invoiceNumber = 'SUB-'.Str::upper((string) Str::ulid());
+        $invoiceNumber = $isSuperAdmin ? null : 'SUB-'.Str::upper((string) Str::ulid());
 
-        DB::transaction(function () use ($validated, $tenant, $user, $baseDomain, $package, $invoiceNumber): void {
+        DB::transaction(function () use ($validated, $tenant, $user, $baseDomain, $package, $invoiceNumber, $isSuperAdmin): void {
             $tenant->createDomain(Str::lower($validated['subdomain']).'.'.$baseDomain);
 
-            DB::table('subscription_invoices')->insert([
-                'tenant_id' => $tenant->getTenantKey(),
-                'invoice_number' => $invoiceNumber,
-                'package' => $validated['package'],
-                'package_name' => $package['name'],
-                'amount' => $package['amount'],
-                'status' => 'pending',
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+            if (! $isSuperAdmin) {
+                DB::table('subscription_invoices')->insert([
+                    'tenant_id' => $tenant->getTenantKey(),
+                    'invoice_number' => $invoiceNumber,
+                    'package' => $validated['package'],
+                    'package_name' => $package['name'],
+                    'amount' => $package['amount'],
+                    'status' => 'pending',
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
 
-            $user->update([
-                'role' => 'Owner',
-                'tenant_id' => $tenant->getTenantKey(),
-            ]);
+                $user->update(['tenant_id' => $tenant->getTenantKey()]);
+            }
         });
+
+        if ($isSuperAdmin) {
+            return redirect()->route('superadmin.tenant')
+                ->with('success', 'Tenant '.$validated['tenant_name'].' berhasil dibuat.');
+        }
 
         $request->session()->regenerate();
 
-        return redirect()->route('tenant.checkout.show', ['invoice' => $invoiceNumber]);
+        return redirect()->route('tenant.payment.show', ['tenant' => $tenant->getTenantKey()]);
     }
 
     private function existingAccountDestination(Request $request): ?RedirectResponse
@@ -101,9 +106,24 @@ class TenantRegistrationController extends Controller
             'Owner' => $this->ownerDestination($user),
             'Kasir' => redirect()->route('owner.kasir'),
             'Mekanik' => redirect()->route('owner.mekanik'),
-            'Super Admin' => redirect()->route('superadmin.home'),
+            'Pelanggan' => $user->tenant_id === null
+                ? null
+                : $this->customerDestination($user),
+            'Super Admin' => null,
             default => $user->tenant_id === null ? null : abort(403),
         };
+    }
+
+    private function customerDestination(User $user): RedirectResponse
+    {
+        $hasPendingInvoice = DB::table('subscription_invoices')
+            ->where('tenant_id', $user->tenant_id)
+            ->where('status', 'pending')
+            ->exists();
+
+        return $hasPendingInvoice
+            ? redirect()->route('tenant.payment.show', ['tenant' => $user->tenant_id])
+            : redirect()->route('user.menu');
     }
 
     private function ownerDestination(User $user): RedirectResponse
