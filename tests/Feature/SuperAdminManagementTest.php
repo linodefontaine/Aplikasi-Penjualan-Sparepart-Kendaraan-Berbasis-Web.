@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Tenant;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -188,6 +189,17 @@ class SuperAdminManagementTest extends TestCase
             'tenant_name' => 'Bengkel Hapus',
             'package' => 'starter',
         ]);
+        $tenant->createDomain('bengkel-hapus.yuma.yume.tech');
+        DB::table('subscription_invoices')->insert([
+            'tenant_id' => $tenant->getTenantKey(),
+            'invoice_number' => 'INV-BENGKEL-HAPUS',
+            'package' => 'starter',
+            'package_name' => 'Starter',
+            'amount' => 99000,
+            'status' => 'pending',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
         $owner = User::factory()->create([
             'role' => 'Owner',
             'tenant_id' => $tenant->getTenantKey(),
@@ -207,12 +219,48 @@ class SuperAdminManagementTest extends TestCase
         ])->assertRedirect(route('superadmin.tenant'));
 
         $this->assertDatabaseMissing('tenants', ['id' => $tenant->getTenantKey()]);
+        $this->assertDatabaseMissing('domains', ['tenant_id' => $tenant->getTenantKey()]);
+        $this->assertDatabaseMissing('subscription_invoices', ['tenant_id' => $tenant->getTenantKey()]);
         $this->assertDatabaseHas('users', [
             'id' => $owner->id,
             'role' => 'Pelanggan',
             'tenant_id' => null,
         ]);
         Event::assertDispatched(TenantDeleted::class);
+    }
+
+    public function test_superadmin_can_delete_tenant_without_a_database_or_active_transaction(): void
+    {
+        Event::fake([TenantCreated::class]);
+        $tenant = Tenant::create([
+            'tenant_name' => 'Bengkel Tanpa Database',
+            'package' => 'starter',
+        ]);
+        $admin = User::factory()->create(['role' => 'Super Admin']);
+        $transactionLevelAtDeletion = null;
+        $transactionLevelBeforeRequest = DB::transactionLevel();
+
+        $this->assertFileDoesNotExist(database_path($tenant->database()->getName()));
+
+        Event::listen(TenantDeleted::class, function () use (&$transactionLevelAtDeletion): void {
+            $transactionLevelAtDeletion = DB::transactionLevel();
+
+            throw new QueryException(
+                'tenant',
+                'DROP DATABASE `tenant`',
+                [],
+                new \PDOException('Database does not exist', 1008),
+            );
+        });
+
+        $this->actingAs($admin)
+            ->delete(route('superadmin.tenant.destroy', $tenant), [
+                'confirmation' => 'Bengkel Tanpa Database',
+            ])
+            ->assertRedirect(route('superadmin.tenant'));
+
+        $this->assertSame($transactionLevelBeforeRequest, $transactionLevelAtDeletion);
+        $this->assertDatabaseMissing('tenants', ['id' => $tenant->getTenantKey()]);
     }
 
     public function test_package_distribution_uses_current_tenant_records_and_statuses(): void

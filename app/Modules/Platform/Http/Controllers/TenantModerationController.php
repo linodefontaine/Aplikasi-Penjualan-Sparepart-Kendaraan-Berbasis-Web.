@@ -5,6 +5,7 @@ namespace App\Modules\Platform\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,7 +29,7 @@ class TenantModerationController extends Controller
 
     public function destroy(Request $request, Tenant $tenant): RedirectResponse
     {
-        $validated = $request->validate([
+        $request->validate([
             'confirmation' => [
                 'required',
                 'string',
@@ -39,15 +40,30 @@ class TenantModerationController extends Controller
         ]);
 
         DB::transaction(function () use ($tenant): void {
+            $tenantId = $tenant->getTenantKey();
+
             User::query()
-                ->where('tenant_id', $tenant->getTenantKey())
+                ->where('tenant_id', $tenantId)
                 ->update([
                     'role' => 'Pelanggan',
                     'tenant_id' => null,
                 ]);
 
-            $tenant->delete();
+            $tenant->domains()->delete();
+            DB::table('subscription_invoices')->where('tenant_id', $tenantId)->delete();
         });
+
+        try {
+            $tenant->delete();
+        } catch (QueryException $exception) {
+            $database = $tenant->database();
+            $sql = strtoupper(ltrim($exception->getSql()));
+
+            if (! str_starts_with($sql, 'DROP DATABASE ')
+                || $database->manager()->databaseExists($database->getName())) {
+                throw $exception;
+            }
+        }
 
         return redirect()->route('superadmin.tenant')->with('success', 'Tenant dan database operasionalnya berhasil dihapus.');
     }
