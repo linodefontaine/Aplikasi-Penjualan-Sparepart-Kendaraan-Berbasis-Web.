@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\TenantStorefrontController;
 use App\Modules\Customer\Http\Controllers\CustomerBookingController;
+use App\Modules\Customer\Http\Controllers\CustomerCartController;
 use App\Modules\Customer\Http\Controllers\CustomerDirectoryController;
 use App\Modules\Customer\Http\Controllers\CustomerPaymentController;
 use App\Modules\Customer\Http\Controllers\CustomerProfileController;
@@ -18,6 +19,17 @@ Route::middleware(['auth', 'role:Pelanggan,Owner'])->prefix('user-menu')->name('
 
     // Halaman Menu Utama Konsumen
     Route::get('/', [CustomerDirectoryController::class, 'index'])->name('menu');
+
+    Route::get('/bengkel/{id}/keranjang', [CustomerCartController::class, 'show'])->name('bengkel.keranjang');
+    Route::post('/bengkel/{id}/keranjang/items', [CustomerCartController::class, 'add'])->name('bengkel.keranjang.add');
+    Route::patch('/bengkel/{id}/keranjang/items/{partId}', [CustomerCartController::class, 'updateQuantity'])
+        ->whereNumber('partId')
+        ->name('bengkel.keranjang.quantity');
+    Route::post('/bengkel/{id}/keranjang/pilihan', [CustomerCartController::class, 'updateSelection'])
+        ->name('bengkel.keranjang.selection');
+    Route::delete('/bengkel/{id}/keranjang/items/{partId}', [CustomerCartController::class, 'remove'])
+        ->whereNumber('partId')
+        ->name('bengkel.keranjang.remove');
 
     Route::post('/bengkel/{id}/pesanan', [TenantStorefrontController::class, 'storeOrder'])
         ->name('bengkel.pesanan.store');

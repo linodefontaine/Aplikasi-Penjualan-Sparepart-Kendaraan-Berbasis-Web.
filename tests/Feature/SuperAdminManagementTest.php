@@ -38,6 +38,84 @@ class SuperAdminManagementTest extends TestCase
             ->assertSee('Pemantauan uptime belum dikonfigurasi.');
     }
 
+    public function test_superadmin_can_manage_plans_and_changes_sync_to_registration_and_estimates(): void
+    {
+        Event::fake([TenantCreated::class]);
+        $admin = User::factory()->create(['role' => 'Super Admin']);
+
+        $this->actingAs($admin)
+            ->get(route('superadmin.paket'))
+            ->assertOk()
+            ->assertSee('Edit Paket Starter')
+            ->assertSee('Edit Paket Pro')
+            ->assertSee('Edit Paket Enterprise')
+            ->assertSee(route('superadmin.paket.create'), false);
+
+        $this->get(route('superadmin.paket.create'))
+            ->assertOk()
+            ->assertSee('Daftarkan Paket Baru');
+        $this->post(route('superadmin.paket.store'), [
+            'name' => 'Paket Khusus',
+            'slug' => 'khusus',
+            'monthly_price' => 325000,
+            'cashier_limit' => 3,
+            'mechanic_limit' => 7,
+            'benefits' => "POS lengkap\nLaporan lanjutan",
+            'is_active' => 1,
+        ])->assertRedirect(route('superadmin.paket'));
+
+        $this->assertDatabaseHas('subscription_plans', [
+            'slug' => 'khusus',
+            'monthly_price' => 325000,
+            'cashier_limit' => 3,
+            'mechanic_limit' => 7,
+            'is_active' => 1,
+        ]);
+        $tenant = Tenant::create([
+            'tenant_name' => 'Tenant Paket Khusus',
+            'package' => 'khusus',
+            'status' => 'active',
+        ]);
+
+        $this->patch(route('superadmin.paket.update', ['slug' => 'khusus']), [
+            'name' => 'Paket Khusus Plus',
+            'slug' => 'khusus',
+            'monthly_price' => 375000,
+            'cashier_limit' => 4,
+            'mechanic_limit' => 8,
+            'benefits' => "POS lengkap\nLaporan lanjutan\nDukungan prioritas",
+            'is_active' => 1,
+            'is_recommended' => 1,
+        ])->assertRedirect(route('superadmin.paket'));
+
+        $this->get(route('tenant.create'))
+            ->assertOk()
+            ->assertSee('Paket Khusus Plus — Rp 375rb / bln');
+        $this->get(route('superadmin.paket'))
+            ->assertOk()
+            ->assertSee('Paket Khusus Plus')
+            ->assertSee('Rp 375.000')
+            ->assertSee('Kasir: 4 · Mekanik: 8');
+        $this->assertDatabaseHas('subscription_plans', [
+            'slug' => 'khusus',
+            'name' => 'Paket Khusus Plus',
+            'monthly_price' => 375000,
+            'is_recommended' => 1,
+        ]);
+        $this->assertModelExists($tenant);
+
+        $this->post(route('superadmin.paket.store'), [
+            'name' => 'Paket Sementara',
+            'slug' => 'sementara',
+            'monthly_price' => 100000,
+            'benefits' => 'Uji hapus',
+            'is_active' => 1,
+        ])->assertRedirect(route('superadmin.paket'));
+        $this->delete(route('superadmin.paket.destroy', ['slug' => 'sementara']))
+            ->assertRedirect(route('superadmin.paket'));
+        $this->assertDatabaseMissing('subscription_plans', ['slug' => 'sementara']);
+    }
+
     public function test_superadmin_can_create_a_tenant_from_tenant_management(): void
     {
         Event::fake([TenantCreated::class]);

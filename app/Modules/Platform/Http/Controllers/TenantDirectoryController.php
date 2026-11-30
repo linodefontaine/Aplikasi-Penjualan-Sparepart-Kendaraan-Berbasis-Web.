@@ -4,6 +4,7 @@ namespace App\Modules\Platform\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
+use App\Modules\Platform\Services\TenantPackageCatalog;
 use App\Modules\Platform\Services\TenantMetricsService;
 use Illuminate\View\View;
 
@@ -19,22 +20,23 @@ class TenantDirectoryController extends Controller
         return view('superadmin.dashboardsuperadmin', compact('tenants'));
     }
 
-    public function adminDashboard(TenantMetricsService $metrics): View
+    public function adminDashboard(TenantMetricsService $metrics, TenantPackageCatalog $packageCatalog): View
     {
-        $summary = $metrics->monthlySummary();
+        $summary = $metrics->monthlySummary($packageCatalog);
 
         return view('superadmin.dashboard-global', $summary);
     }
 
-    public function adminReport(TenantMetricsService $metrics): View
+    public function adminReport(TenantMetricsService $metrics, TenantPackageCatalog $packageCatalog): View
     {
-        return view('superadmin.laporan', $metrics->monthlySummary());
+        return view('superadmin.laporan', $metrics->monthlySummary($packageCatalog));
     }
 
-    public function adminPackages(TenantMetricsService $metrics): View
+    public function adminPackages(TenantMetricsService $metrics, TenantPackageCatalog $packageCatalog): View
     {
         return view('superadmin.paket', [
-            'packageDistribution' => $metrics->packageDistribution(),
+            'packageDistribution' => $metrics->packageDistribution($packageCatalog),
+            'plans' => $packageCatalog->all(false),
         ]);
     }
 }

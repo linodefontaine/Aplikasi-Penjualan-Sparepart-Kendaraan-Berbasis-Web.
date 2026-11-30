@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Platform\Http\Controllers\SuperAdminProfileController;
+use App\Modules\Platform\Http\Controllers\SubscriptionPlanController;
 use App\Modules\Platform\Http\Controllers\TenantDirectoryController;
 use App\Modules\Platform\Http\Controllers\TenantModerationController;
 use Illuminate\Support\Facades\Route;
@@ -29,6 +30,11 @@ Route::middleware(['auth', 'role:Super Admin'])->prefix('superadmin')->name('sup
 
     // Manajemen Paket
     Route::get('/paket', [TenantDirectoryController::class, 'adminPackages'])->name('paket');
+    Route::get('/paket/create', [SubscriptionPlanController::class, 'create'])->name('paket.create');
+    Route::post('/paket', [SubscriptionPlanController::class, 'store'])->name('paket.store');
+    Route::get('/paket/{slug}/edit', [SubscriptionPlanController::class, 'edit'])->name('paket.edit');
+    Route::patch('/paket/{slug}', [SubscriptionPlanController::class, 'update'])->name('paket.update');
+    Route::delete('/paket/{slug}', [SubscriptionPlanController::class, 'destroy'])->name('paket.destroy');
 
     // Pengaturan Sistem
     Route::get('/pengaturan', function () {

@@ -158,7 +158,7 @@ class CustomerPaymentController extends Controller
         $method = $validated['payment_method'];
         $tenant = $this->activeTenant($id);
 
-        $tenant->run(function () use ($request, $invoice, $method, $paymentService): void {
+        $paymentCompleted = $tenant->run(function () use ($request, $invoice, $method, $paymentService): bool {
             $payment = $this->ownedPayment($request, $invoice);
             if ($payment->payment_method !== $method) {
                 throw ValidationException::withMessages([
@@ -168,17 +168,45 @@ class CustomerPaymentController extends Controller
 
             if ($method === 'qris') {
                 $paymentService->simulateSandboxPayment((int) $payment->id, (int) $request->user()->id);
-
-                return;
+            } else {
+                $paymentService->simulateDemoPayment(
+                    (int) $payment->id,
+                    $method,
+                    (int) $request->user()->id,
+                    (int) $request->user()->id,
+                );
             }
 
-            $paymentService->simulateDemoPayment(
-                (int) $payment->id,
-                $method,
-                (int) $request->user()->id,
-                (int) $request->user()->id,
-            );
+            return DB::table('payments')->where('id', $payment->id)->value('status') === 'completed';
         });
+
+        if ($paymentCompleted) {
+            $tenantKey = (string) $tenant->getTenantKey();
+            $checkoutsKey = 'cart.checkouts.'.$tenantKey;
+            $checkouts = $request->session()->get($checkoutsKey, []);
+            if (is_array($checkouts) && isset($checkouts[$invoice])) {
+                $cart = $request->session()->get('cart.tenant.'.$tenantKey, []);
+                $selectedIds = $request->session()->get('cart.selected.'.$tenantKey, []);
+                $cartFingerprint = hash('sha256', serialize([
+                    is_array($cart) ? $cart : [],
+                    is_array($selectedIds) ? $selectedIds : [],
+                ]));
+
+                if (hash_equals((string) $checkouts[$invoice], $cartFingerprint)) {
+                    $request->session()->forget([
+                        'cart.tenant.'.$tenantKey,
+                        'cart.selected.'.$tenantKey,
+                    ]);
+                }
+
+                unset($checkouts[$invoice]);
+                if ($checkouts === []) {
+                    $request->session()->forget($checkoutsKey);
+                } else {
+                    $request->session()->put($checkoutsKey, $checkouts);
+                }
+            }
+        }
 
         return $this->paymentRedirect($tenant, $invoice)
             ->with('success', 'Pembayaran demo berhasil. Bukti lunas tersedia di bawah.');

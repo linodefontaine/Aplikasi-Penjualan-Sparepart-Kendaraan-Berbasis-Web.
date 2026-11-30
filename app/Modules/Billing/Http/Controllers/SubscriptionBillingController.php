@@ -175,7 +175,7 @@ class SubscriptionBillingController extends Controller
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->get();
-        $package = $packageCatalog->all()[$tenant->getAttribute('package')] ?? null;
+        $package = $packageCatalog->all(false)[$tenant->getAttribute('package')] ?? null;
 
         return view('tenant.langganan', [
             'tenant' => $tenant,

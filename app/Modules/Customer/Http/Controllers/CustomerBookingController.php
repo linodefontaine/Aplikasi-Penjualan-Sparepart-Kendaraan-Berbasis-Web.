@@ -61,12 +61,14 @@ class CustomerBookingController extends Controller
                 ->where('user_id', $request->user()->id)
                 ->orderBy('id')
                 ->get();
+        $cart = $request->session()->get('cart.tenant.'.$tenant->getTenantKey(), []);
 
         return view('bengkel.detail', [
             'tenant' => $tenant,
             'services' => $data['services'],
             'parts' => $data['parts'],
             'vehicles' => $vehicles,
+            'cartItemCount' => is_array($cart) ? array_sum(array_map('intval', $cart)) : 0,
         ]);
     }
 

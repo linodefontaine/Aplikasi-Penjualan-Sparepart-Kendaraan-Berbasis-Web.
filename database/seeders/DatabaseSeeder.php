@@ -13,6 +13,8 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        $this->call(SubscriptionPlanSeeder::class);
+
         // Membuat akun uji coba untuk Owner (Pemilik Bengkel)
         User::create([
             'name' => 'Pemilik Bengkel',
