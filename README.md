@@ -122,7 +122,7 @@ Domain utama aplikasi adalah `https://yuma.yume.tech`. Domain tenant diatur mela
 
 ## Struktur modular monolith
 
-Aplikasi tetap satu Laravel app dan satu deployment. Kode fitur dikelompokkan berdasarkan domain di `app/Modules`; model bersama, middleware, provider, database, dan entry point route tetap mengikuti struktur Laravel.
+Aplikasi tetap satu Laravel app dan satu deployment. Kode fitur dikelompokkan berdasarkan domain di `app/Modules`; model bersama, middleware, provider, dan database tetap mengikuti struktur Laravel. Definisi route juga dipisahkan per modul, sedangkan file di `routes/` menjadi entry point.
 
 ```text
 app/
@@ -131,17 +131,25 @@ app/
 ├── Http/Middleware/                      # Middleware lintas modul
 ├── Providers/                            # Wiring service dan tenancy
 └── Modules/
-    ├── Identity/Http/Controllers/        # Login, registrasi, reset password
-    ├── Customer/Http/Controllers/        # Direktori, booking, profil, servis
+    ├── Identity/
+    │   ├── Http/Controllers/             # Login, registrasi, reset password
+    │   └── Routes/web.php
+    ├── Customer/
+    │   ├── Http/Controllers/             # Direktori, booking, profil, servis
+    │   └── Routes/web.php
+    ├── Billing/
+    │   └── Routes/web.php
     ├── Workshop/
     │   ├── Http/Controllers/             # Dashboard dan operasional bengkel
+    │   ├── Routes/                       # Route web dan tenant
     │   └── Payments/                     # QRIS, gateway, data, dan exception
     └── Platform/
         ├── Http/Controllers/             # Registrasi/moderasi tenant dan admin
+        ├── Routes/                       # Route publik, registrasi, dan admin
         └── Services/                     # Metrik platform
 ```
 
-`routes/web.php` dan `routes/tenant.php` tetap menjadi entry point routing Laravel dan menghubungkan URL yang sama ke controller modul. Migrasi pusat/tenant tetap berada di `database/migrations`; Blade tetap di `resources/views` dan dikelompokkan berdasarkan fitur (`auth`, `bengkel`, `tenant`, `superadmin`). Dengan demikian refactor struktur ini tidak mengubah URL, nama route, maupun perilaku tampilan.
+`routes/web.php` dan `routes/tenant.php` tetap menjadi entry point routing Laravel dan memuat route dari modul terkait. Pemisahan ini tidak mengubah URL, nama route, middleware, atau controller yang dipanggil. Migrasi pusat/tenant tetap berada di `database/migrations`; Blade tetap di `resources/views` dan dikelompokkan berdasarkan fitur (`auth`, `bengkel`, `tenant`, `superadmin`).
 
 | Direktori | Keterangan |
 | --- | --- |

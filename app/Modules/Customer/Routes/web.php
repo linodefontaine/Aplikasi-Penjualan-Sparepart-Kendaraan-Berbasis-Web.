@@ -1,0 +1,60 @@
+<?php
+
+use App\Http\Controllers\TenantStorefrontController;
+use App\Modules\Customer\Http\Controllers\CustomerBookingController;
+use App\Modules\Customer\Http\Controllers\CustomerDirectoryController;
+use App\Modules\Customer\Http\Controllers\CustomerPaymentController;
+use App\Modules\Customer\Http\Controllers\CustomerProfileController;
+use App\Modules\Customer\Http\Controllers\CustomerServiceController;
+use Illuminate\Support\Facades\Route;
+
+/*
+|--------------------------------------------------------------------------
+| AREA KONSUMEN / PENGGUNA BENGKEL
+|--------------------------------------------------------------------------
+*/
+
+Route::middleware(['auth', 'role:Pelanggan,Owner'])->prefix('user-menu')->name('user.')->group(function () {
+
+    // Halaman Menu Utama Konsumen
+    Route::get('/', [CustomerDirectoryController::class, 'index'])->name('menu');
+
+    Route::post('/bengkel/{id}/pesanan', [TenantStorefrontController::class, 'storeOrder'])
+        ->name('bengkel.pesanan.store');
+    Route::get('/bengkel/{id}/pembayaran/{invoice}', [CustomerPaymentController::class, 'show'])
+        ->where('invoice', '[A-Za-z0-9-]+')
+        ->name('bengkel.pembayaran');
+    Route::post('/bengkel/{id}/pembayaran/{invoice}/metode', [CustomerPaymentController::class, 'selectMethod'])
+        ->where('invoice', '[A-Za-z0-9-]+')
+        ->name('bengkel.pembayaran.metode');
+    Route::post('/bengkel/{id}/pembayaran/{invoice}/simulasi', [CustomerPaymentController::class, 'simulate'])
+        ->where('invoice', '[A-Za-z0-9-]+')
+        ->name('bengkel.pembayaran.simulasi');
+    Route::post('/bengkel/{id}/booking', [CustomerBookingController::class, 'store'])->name('bengkel.booking');
+
+    // Halaman Cek Servis
+    Route::get('/cek-servis', [CustomerServiceController::class, 'status'])->name('cek.servis');
+
+    // Halaman Promo
+    Route::get('/promo', function () {
+        return view('bengkel.promo');
+    })->name('promo');
+
+    // Halaman Profil & Motor
+    Route::get('/riwayat', [CustomerServiceController::class, 'history'])->name('riwayat');
+
+    // Halaman Edit Profil & Motor
+    Route::get('/profil/edit', [CustomerProfileController::class, 'edit'])->name('profil.edit');
+    Route::patch('/profil/edit', [CustomerProfileController::class, 'update'])->name('profil.update');
+
+    Route::get('/riwayat/{tenant}/{code}', [CustomerServiceController::class, 'historyDetail'])
+        ->where('code', '[A-Za-z0-9-]+')
+        ->name('riwayat.detail');
+
+});
+
+Route::get('/cari-bengkel', [CustomerDirectoryController::class, 'index'])->name('public.bengkel');
+Route::get('/user-menu/bengkel/{id}', [CustomerBookingController::class, 'show'])
+    ->name('user.bengkel.detail');
+Route::get('/user-menu/bengkel/{id}/katalog', [TenantStorefrontController::class, 'catalog'])
+    ->name('user.bengkel.katalog');

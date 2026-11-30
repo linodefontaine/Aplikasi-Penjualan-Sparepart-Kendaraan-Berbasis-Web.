@@ -1,11 +1,9 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-
-Route::view('/', 'welcome')->name('home');
-
-Route::middleware(['auth', 'verified'])->group(function () {
-    Route::view('dashboard', 'dashboard')->name('dashboard');
-});
-
-require __DIR__.'/settings.php';
+require base_path('app/Modules/Platform/Routes/public.php');
+require base_path('app/Modules/Identity/Routes/web.php');
+require base_path('app/Modules/Platform/Routes/registration.php');
+require base_path('app/Modules/Billing/Routes/web.php');
+require base_path('app/Modules/Customer/Routes/web.php');
+require base_path('app/Modules/Workshop/Routes/web.php');
+require base_path('app/Modules/Platform/Routes/admin.php');
