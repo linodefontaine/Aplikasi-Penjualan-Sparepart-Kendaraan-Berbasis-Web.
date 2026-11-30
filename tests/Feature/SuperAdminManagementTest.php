@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Tenant;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -35,6 +36,84 @@ class SuperAdminManagementTest extends TestCase
             ->assertDontSee('142 Nota')
             ->assertDontSee('99.9%')
             ->assertSee('Pemantauan uptime belum dikonfigurasi.');
+    }
+
+    public function test_superadmin_can_manage_plans_and_changes_sync_to_registration_and_estimates(): void
+    {
+        Event::fake([TenantCreated::class]);
+        $admin = User::factory()->create(['role' => 'Super Admin']);
+
+        $this->actingAs($admin)
+            ->get(route('superadmin.paket'))
+            ->assertOk()
+            ->assertSee('Edit Paket Starter')
+            ->assertSee('Edit Paket Pro')
+            ->assertSee('Edit Paket Enterprise')
+            ->assertSee(route('superadmin.paket.create'), false);
+
+        $this->get(route('superadmin.paket.create'))
+            ->assertOk()
+            ->assertSee('Daftarkan Paket Baru');
+        $this->post(route('superadmin.paket.store'), [
+            'name' => 'Paket Khusus',
+            'slug' => 'khusus',
+            'monthly_price' => 325000,
+            'cashier_limit' => 3,
+            'mechanic_limit' => 7,
+            'benefits' => "POS lengkap\nLaporan lanjutan",
+            'is_active' => 1,
+        ])->assertRedirect(route('superadmin.paket'));
+
+        $this->assertDatabaseHas('subscription_plans', [
+            'slug' => 'khusus',
+            'monthly_price' => 325000,
+            'cashier_limit' => 3,
+            'mechanic_limit' => 7,
+            'is_active' => 1,
+        ]);
+        $tenant = Tenant::create([
+            'tenant_name' => 'Tenant Paket Khusus',
+            'package' => 'khusus',
+            'status' => 'active',
+        ]);
+
+        $this->patch(route('superadmin.paket.update', ['slug' => 'khusus']), [
+            'name' => 'Paket Khusus Plus',
+            'slug' => 'khusus',
+            'monthly_price' => 375000,
+            'cashier_limit' => 4,
+            'mechanic_limit' => 8,
+            'benefits' => "POS lengkap\nLaporan lanjutan\nDukungan prioritas",
+            'is_active' => 1,
+            'is_recommended' => 1,
+        ])->assertRedirect(route('superadmin.paket'));
+
+        $this->get(route('tenant.create'))
+            ->assertOk()
+            ->assertSee('Paket Khusus Plus — Rp 375rb / bln');
+        $this->get(route('superadmin.paket'))
+            ->assertOk()
+            ->assertSee('Paket Khusus Plus')
+            ->assertSee('Rp 375.000')
+            ->assertSee('Kasir: 4 · Mekanik: 8');
+        $this->assertDatabaseHas('subscription_plans', [
+            'slug' => 'khusus',
+            'name' => 'Paket Khusus Plus',
+            'monthly_price' => 375000,
+            'is_recommended' => 1,
+        ]);
+        $this->assertModelExists($tenant);
+
+        $this->post(route('superadmin.paket.store'), [
+            'name' => 'Paket Sementara',
+            'slug' => 'sementara',
+            'monthly_price' => 100000,
+            'benefits' => 'Uji hapus',
+            'is_active' => 1,
+        ])->assertRedirect(route('superadmin.paket'));
+        $this->delete(route('superadmin.paket.destroy', ['slug' => 'sementara']))
+            ->assertRedirect(route('superadmin.paket'));
+        $this->assertDatabaseMissing('subscription_plans', ['slug' => 'sementara']);
     }
 
     public function test_superadmin_can_create_a_tenant_from_tenant_management(): void
@@ -188,6 +267,17 @@ class SuperAdminManagementTest extends TestCase
             'tenant_name' => 'Bengkel Hapus',
             'package' => 'starter',
         ]);
+        $tenant->createDomain('bengkel-hapus.yuma.yume.tech');
+        DB::table('subscription_invoices')->insert([
+            'tenant_id' => $tenant->getTenantKey(),
+            'invoice_number' => 'INV-BENGKEL-HAPUS',
+            'package' => 'starter',
+            'package_name' => 'Starter',
+            'amount' => 99000,
+            'status' => 'pending',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
         $owner = User::factory()->create([
             'role' => 'Owner',
             'tenant_id' => $tenant->getTenantKey(),
@@ -207,12 +297,48 @@ class SuperAdminManagementTest extends TestCase
         ])->assertRedirect(route('superadmin.tenant'));
 
         $this->assertDatabaseMissing('tenants', ['id' => $tenant->getTenantKey()]);
+        $this->assertDatabaseMissing('domains', ['tenant_id' => $tenant->getTenantKey()]);
+        $this->assertDatabaseMissing('subscription_invoices', ['tenant_id' => $tenant->getTenantKey()]);
         $this->assertDatabaseHas('users', [
             'id' => $owner->id,
             'role' => 'Pelanggan',
             'tenant_id' => null,
         ]);
         Event::assertDispatched(TenantDeleted::class);
+    }
+
+    public function test_superadmin_can_delete_tenant_without_a_database_or_active_transaction(): void
+    {
+        Event::fake([TenantCreated::class]);
+        $tenant = Tenant::create([
+            'tenant_name' => 'Bengkel Tanpa Database',
+            'package' => 'starter',
+        ]);
+        $admin = User::factory()->create(['role' => 'Super Admin']);
+        $transactionLevelAtDeletion = null;
+        $transactionLevelBeforeRequest = DB::transactionLevel();
+
+        $this->assertFileDoesNotExist(database_path($tenant->database()->getName()));
+
+        Event::listen(TenantDeleted::class, function () use (&$transactionLevelAtDeletion): void {
+            $transactionLevelAtDeletion = DB::transactionLevel();
+
+            throw new QueryException(
+                'tenant',
+                'DROP DATABASE `tenant`',
+                [],
+                new \PDOException('Database does not exist', 1008),
+            );
+        });
+
+        $this->actingAs($admin)
+            ->delete(route('superadmin.tenant.destroy', $tenant), [
+                'confirmation' => 'Bengkel Tanpa Database',
+            ])
+            ->assertRedirect(route('superadmin.tenant'));
+
+        $this->assertSame($transactionLevelBeforeRequest, $transactionLevelAtDeletion);
+        $this->assertDatabaseMissing('tenants', ['id' => $tenant->getTenantKey()]);
     }
 
     public function test_package_distribution_uses_current_tenant_records_and_statuses(): void

@@ -9,63 +9,63 @@
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
 
-<body class="bg-[#0b0f19] text-gray-200 min-h-screen font-sans flex flex-col justify-between">
+<body class="bg-slate-50 text-slate-900 min-h-screen font-sans flex flex-col justify-between">
 
     <div>
         <!-- Navbar Atas -->
         <header
-            class="border-b border-gray-800/80 bg-[#0b0f19]/80 backdrop-blur sticky top-0 z-50 flex items-center justify-between gap-2 px-4 py-3 sm:px-6 sm:py-4">
+            class="border-b border-slate-200 bg-slate-50 backdrop-blur sticky top-0 z-50 flex items-center justify-between gap-2 px-4 py-3 sm:px-6 sm:py-4">
             <div class="flex min-w-0 items-center gap-2 sm:gap-4">
                 <a href="{{ auth()->check() ? route('user.menu') : route('public.bengkel') }}"
-                    class="text-xs bg-[#161e2e] border border-gray-800 px-3 py-1.5 rounded-lg text-gray-400 hover:text-white transition">
+                    class="text-xs bg-white border border-slate-200 px-3 py-1.5 rounded-lg text-slate-500 hover:text-slate-900 transition">
                     ← Kembali ke Pencarian
                 </a>
-                <span class="text-sm font-bold text-white hidden md:inline">Detail Bengkel & Booking</span>
+                <span class="text-sm font-bold text-slate-900 hidden md:inline">Detail Bengkel & Booking</span>
             </div>
             <!-- User Profile Pill -->
             <div class="relative">
                 @auth
                 <button onclick="toggleDropdown()"
-                    class="flex max-w-[45vw] shrink-0 items-center space-x-2 bg-[#161e2e] border border-gray-800 px-3 py-1.5 rounded-full text-xs cursor-pointer hover:border-gray-700 transition focus:outline-none">
-                    <div class="w-6 h-6 bg-blue-600 rounded-full flex items-center justify-center font-bold text-white">
+                    class="flex max-w-[45vw] shrink-0 items-center space-x-2 bg-white border border-slate-200 px-3 py-1.5 rounded-full text-xs cursor-pointer hover:border-slate-200 transition focus:outline-none">
+                    <div class="w-6 h-6 bg-amber-600 rounded-full flex items-center justify-center font-bold text-white">
                         {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</div>
-                    <span class="max-w-[25vw] truncate text-gray-200 font-medium">{{ auth()->user()->name }}</span>
-                    <svg class="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" stroke-width="2"
+                    <span class="max-w-[25vw] truncate text-slate-900 font-medium">{{ auth()->user()->name }}</span>
+                    <svg class="w-3 h-3 text-slate-500" fill="none" stroke="currentColor" stroke-width="2"
                         viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"></path>
                     </svg>
                 </button>
 
                 <div id="profile-dropdown"
-                    class="absolute right-0 mt-2 w-48 bg-[#111827] border border-gray-800 rounded-2xl shadow-xl py-2 hidden z-50 text-xs">
-                    <div class="px-4 py-2 border-b border-gray-800/80">
-                        <p class="font-bold text-white">{{ auth()->user()->name }}</p>
-                        <p class="text-[10px] text-gray-400">{{ auth()->user()->phone ?: auth()->user()->email }}</p>
+                    class="absolute right-0 mt-2 w-48 bg-white border border-slate-200 rounded-2xl shadow-xl py-2 hidden z-50 text-xs">
+                    <div class="px-4 py-2 border-b border-slate-200">
+                        <p class="font-bold text-slate-900">{{ auth()->user()->name }}</p>
+                        <p class="text-[10px] text-slate-500">{{ auth()->user()->phone ?: auth()->user()->email }}</p>
                     </div>
                     <a href="{{ route('user.profil.edit') }}"
-                        class="block px-4 py-2 text-gray-300 hover:bg-[#1f2937] hover:text-white transition">⚙️ Edit
+                        class="block px-4 py-2 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition">⚙️ Edit
                         Profil & Motor</a>
                     <a href="{{ route('user.riwayat') }}"
-                        class="block px-4 py-2 text-gray-300 hover:bg-[#1f2937] hover:text-white transition">📜 Riwayat
+                        class="block px-4 py-2 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition">📜 Riwayat
                         Servis Saya</a>
-                    <div class="border-t border-gray-800/80 my-1"></div>
+                    <div class="border-t border-slate-200 my-1"></div>
                     <form action="{{ route('logout') }}" method="POST">
                         @csrf
-                        <button type="submit" class="block w-full text-left px-4 py-2 text-red-400 hover:bg-red-500/10 transition font-medium">🚪 Keluar (Logout)</button>
+                        <button type="submit" class="block w-full text-left px-4 py-2 text-red-700 hover:bg-red-50 transition font-medium">🚪 Keluar (Logout)</button>
                     </form>
                 </div>
                 @else
-                    <a href="{{ route('login') }}" class="rounded-full bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700">Masuk / Daftar</a>
+                    <a href="{{ route('login') }}" class="rounded-full bg-amber-600 px-4 py-2 text-xs font-medium text-white hover:bg-amber-700">Masuk / Daftar</a>
                 @endauth
             </div>
         </header>
 
-        <nav aria-label="Navigasi konsumen" class="md:hidden flex items-center gap-2 overflow-x-auto border-b border-gray-800/80 px-4 py-2 text-xs text-gray-400">
-            <a href="{{ auth()->check() ? route('user.menu') : route('public.bengkel') }}" class="shrink-0 rounded-lg bg-[#161e2e] px-3 py-2 text-blue-400">Cari Bengkel</a>
+        <nav aria-label="Navigasi konsumen" class="md:hidden flex items-center gap-2 overflow-x-auto border-b border-slate-200 px-4 py-2 text-xs text-slate-500">
+            <a href="{{ auth()->check() ? route('user.menu') : route('public.bengkel') }}" class="shrink-0 rounded-lg bg-white px-3 py-2 text-amber-700">Cari Bengkel</a>
             @auth
-                <a href="{{ route('user.cek.servis') }}" class="shrink-0 rounded-lg px-3 py-2 hover:bg-[#161e2e] hover:text-white">Cek Status</a>
-                <a href="{{ route('user.promo') }}" class="shrink-0 rounded-lg px-3 py-2 hover:bg-[#161e2e] hover:text-white">Promo</a>
-                <a href="{{ route('user.riwayat') }}" class="shrink-0 rounded-lg px-3 py-2 hover:bg-[#161e2e] hover:text-white">Riwayat</a>
+                <a href="{{ route('user.cek.servis') }}" class="shrink-0 rounded-lg px-3 py-2 hover:bg-white hover:text-slate-900">Cek Status</a>
+                <a href="{{ route('user.promo') }}" class="shrink-0 rounded-lg px-3 py-2 hover:bg-white hover:text-slate-900">Promo</a>
+                <a href="{{ route('user.riwayat') }}" class="shrink-0 rounded-lg px-3 py-2 hover:bg-white hover:text-slate-900">Riwayat</a>
             @endauth
         </nav>
 
@@ -73,15 +73,15 @@
         <main class="max-w-6xl mx-auto px-4 py-6 sm:px-6 sm:py-8">
 
             <!-- Header Info Bengkel -->
-            <div class="bg-[#111827] border border-gray-800/80 rounded-2xl p-6 mb-8 shadow-lg">
+            <div class="bg-white border border-slate-200 rounded-2xl p-6 mb-8 shadow-sm">
                 <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                     <div>
-                        <span class="text-[10px] bg-blue-500/10 text-blue-400 font-semibold px-2.5 py-1 rounded-md">Bengkel Terdaftar</span>
-                        <h1 class="text-xl md:text-2xl font-bold text-white mt-2">{{ $tenant->getAttribute('tenant_name') }}</h1>
-                        <p class="text-xs text-gray-400 mt-1">{{ $tenant->domains->first()?->domain ?? 'Informasi domain belum tersedia' }}</p>
-                        <div class="mt-3 space-y-1 text-[11px] text-gray-400">
+                        <span class="text-[10px] bg-amber-50 text-amber-700 font-semibold px-2.5 py-1 rounded-md">Bengkel Terdaftar</span>
+                        <h1 class="text-xl md:text-2xl font-bold text-slate-900 mt-2">{{ $tenant->getAttribute('tenant_name') }}</h1>
+                        <p class="text-xs text-slate-500 mt-1">{{ $tenant->domains->first()?->domain ?? 'Informasi domain belum tersedia' }}</p>
+                        <div class="mt-3 space-y-1 text-[11px] text-slate-500">
                             @if ($tenant->owner)
-                                <p>Pemilik: <span class="text-gray-200">{{ $tenant->owner->name }}</span></p>
+                                <p>Pemilik: <span class="text-slate-900">{{ $tenant->owner->name }}</span></p>
                             @endif
                             @if ($tenant->getAttribute('phone'))
                                 @php
@@ -90,25 +90,30 @@
                                         ? '62'.substr($tenantPhoneDigits, 1)
                                         : (str_starts_with($tenantPhoneDigits, '62') ? $tenantPhoneDigits : '62'.$tenantPhoneDigits);
                                 @endphp
-                                <p>Kontak: <a class="text-blue-300 hover:text-blue-200" href="tel:{{ $tenant->getAttribute('phone') }}">{{ $tenant->getAttribute('phone') }}</a></p>
+                                <p>Kontak: <a class="text-amber-700 hover:text-amber-700" href="tel:{{ $tenant->getAttribute('phone') }}">{{ $tenant->getAttribute('phone') }}</a></p>
                                 <a href="https://wa.me/{{ $whatsappNumber }}" target="_blank" rel="noopener noreferrer" class="mt-2 inline-flex rounded-lg bg-green-700 px-3 py-2 text-[11px] font-semibold text-white transition hover:bg-green-600">
                                     💬 Hubungi via WhatsApp
                                 </a>
                             @endif
-                            <p>Paket: <span class="text-gray-200">{{ ucfirst((string) $tenant->getAttribute('package')) }}</span></p>
+                            <p>Paket: <span class="text-slate-900">{{ ucfirst((string) $tenant->getAttribute('package')) }}</span></p>
                             @if ($tenant->getAttribute('address'))
-                                <p>Alamat: <span class="text-gray-200">{{ $tenant->getAttribute('address') }}</span></p>
+                                <p>Alamat: <span class="text-slate-900">{{ $tenant->getAttribute('address') }}</span></p>
                             @endif
                         </div>
                     </div>
                     <div class="flex flex-wrap gap-2">
-                        <span class="text-xs bg-green-500/10 text-green-400 font-semibold px-2.5 py-1 rounded">Aktif</span>
-                        <a href="#booking" class="inline-flex rounded-lg border border-gray-700 px-3 py-2 text-xs font-semibold text-gray-200 transition hover:border-blue-500">
+                        <span class="text-xs bg-green-50 text-green-700 font-semibold px-2.5 py-1 rounded">Aktif</span>
+                        <a href="#booking" class="inline-flex rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-900 transition hover:border-amber-500">
                             Booking Servis
                         </a>
-                        <a href="#katalog" class="inline-flex rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-700">
+                        <a href="#katalog" class="inline-flex rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-amber-700">
                             Katalog Sparepart
                         </a>
+                        @auth
+                            <a href="{{ route('user.bengkel.keranjang', ['id' => $tenant->getTenantKey()]) }}" class="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-900 transition hover:border-amber-500">
+                                Keranjang <span class="rounded-full bg-amber-600 px-2 py-0.5 text-white">{{ $cartItemCount }}</span>
+                            </a>
+                        @endauth
                     </div>
                 </div>
             </div>
@@ -120,57 +125,65 @@
                 <div class="lg:col-span-2 space-y-6">
 
                     <!-- Pilih Paket Servis -->
-                    <div class="bg-[#111827] border border-gray-800/80 rounded-2xl p-6 shadow-lg">
-                        <h2 class="text-sm font-bold text-white mb-4">Pilih Jenis Servis / Paket</h2>
+                    <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+                        <h2 class="text-sm font-bold text-slate-900 mb-4">Pilih Jenis Servis / Paket</h2>
 
                         <div class="space-y-3">
                             @forelse ($services as $service)
-                                <label class="flex items-center justify-between gap-3 p-4 bg-[#161e2e] border border-gray-800 rounded-xl cursor-pointer hover:border-blue-500 transition">
+                                <label class="flex items-center justify-between gap-3 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-amber-500 transition">
                                     <div class="flex items-center space-x-3">
                                         @auth
-                                            <input type="radio" name="service_id" value="{{ $service->id }}" form="booking-form" data-price="{{ $service->price }}" class="service-option text-blue-600 focus:ring-blue-500 bg-gray-900 border-gray-700" {{ $loop->first ? 'checked' : '' }}>
+                                            <input type="radio" name="service_id" value="{{ $service->id }}" form="booking-form" data-price="{{ $service->price }}" class="service-option text-amber-600 focus:ring-amber-500 bg-white border-slate-200" {{ $loop->first ? 'checked' : '' }}>
                                         @endauth
                                         <div>
-                                            <p class="text-xs font-bold text-white">{{ $service->name }}</p>
+                                            <p class="text-xs font-bold text-slate-900">{{ $service->name }}</p>
                                             @if ($service->description)
-                                                <p class="text-[11px] text-gray-400">{{ $service->description }}</p>
+                                                <p class="text-[11px] text-slate-500">{{ $service->description }}</p>
                                             @endif
                                         </div>
                                     </div>
-                                    <span class="shrink-0 text-xs font-bold text-blue-400">Rp {{ number_format($service->price, 0, ',', '.') }}</span>
+                                    <span class="shrink-0 text-xs font-bold text-amber-700">Rp {{ number_format($service->price, 0, ',', '.') }}</span>
                                 </label>
                             @empty
-                                <p class="rounded-xl border border-gray-800 bg-[#161e2e] p-4 text-xs text-gray-400">Bengkel belum mempublikasikan layanan servis.</p>
+                                <p class="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-500">Bengkel belum mempublikasikan layanan servis.</p>
                             @endforelse
                         </div>
                     </div>
 
-                    <div id="katalog" class="scroll-mt-24 bg-[#111827] border border-gray-800/80 rounded-2xl p-6 shadow-lg">
+                    <div id="katalog" class="scroll-mt-24 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <div>
-                                <h2 class="text-sm font-bold text-white">Katalog Sparepart</h2>
-                                <p class="mt-1 text-[11px] text-gray-400">Stok dari inventaris {{ $tenant->getAttribute('tenant_name') }}.</p>
+                                <h2 class="text-sm font-bold text-slate-900">Katalog Sparepart</h2>
+                                <p class="mt-1 text-[11px] text-slate-500">Stok dari inventaris {{ $tenant->getAttribute('tenant_name') }}.</p>
                             </div>
-                            <a href="{{ route('user.bengkel.katalog', ['id' => $tenant->getTenantKey()]) }}" class="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-700">
+                            <a href="{{ route('user.bengkel.katalog', ['id' => $tenant->getTenantKey()]) }}" class="rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-amber-700">
                                 Lihat Semua & Checkout
                             </a>
                         </div>
-                        <div class="mt-4 divide-y divide-gray-800">
+                        <div class="mt-4 divide-y divide-slate-200">
                             @forelse ($parts as $part)
                                 <div class="flex flex-wrap items-center justify-between gap-3 py-3">
                                     <div>
-                                        <p class="text-xs font-semibold text-white">{{ $part->name }}</p>
-                                        <p class="mt-1 text-[10px] text-gray-400">{{ $part->sku }} · Tersedia {{ number_format($part->available_stock, 0, ',', '.') }}</p>
+                                        <p class="text-xs font-semibold text-slate-900">{{ $part->name }}</p>
+                                        <p class="mt-1 text-[10px] text-slate-500">{{ $part->sku }} · Tersedia {{ number_format($part->available_stock, 0, ',', '.') }}</p>
                                     </div>
                                     <div class="flex items-center gap-3">
-                                        <span class="text-xs font-semibold text-blue-300">Rp {{ number_format($part->price, 0, ',', '.') }}</span>
-                                        <a href="{{ route('user.bengkel.katalog', ['id' => $tenant->getTenantKey(), 'search' => $part->name]) }}" class="rounded-lg border border-gray-700 px-3 py-2 text-[11px] font-semibold text-gray-200 transition hover:border-blue-500 hover:text-white">
-                                            Beli / Checkout
-                                        </a>
+                                        <span class="text-xs font-semibold text-amber-700">Rp {{ number_format($part->price, 0, ',', '.') }}</span>
+                                        @auth
+                                            <form method="POST" action="{{ route('user.bengkel.keranjang.add', ['id' => $tenant->getTenantKey()]) }}" class="flex gap-2">
+                                                @csrf
+                                                <input type="hidden" name="part_id" value="{{ $part->id }}">
+                                                <input type="hidden" name="quantity" value="1">
+                                                <button type="submit" name="buy_now" value="0" class="rounded-lg border border-slate-200 px-3 py-2 text-[11px] font-semibold text-slate-900 transition hover:border-amber-500 hover:text-slate-900">+ Keranjang</button>
+                                                <button type="submit" name="buy_now" value="1" class="rounded-lg bg-amber-600 px-3 py-2 text-[11px] font-semibold text-white transition hover:bg-amber-700">Beli Sekarang</button>
+                                            </form>
+                                        @else
+                                            <a href="{{ route('login') }}" class="rounded-lg border border-slate-200 px-3 py-2 text-[11px] font-semibold text-slate-900 transition hover:border-amber-500 hover:text-slate-900">Masuk untuk membeli</a>
+                                        @endauth
                                     </div>
                                 </div>
                             @empty
-                                <p class="py-4 text-xs text-gray-400">Belum ada sparepart yang tersedia.</p>
+                                <p class="py-4 text-xs text-slate-500">Belum ada sparepart yang tersedia.</p>
                             @endforelse
                         </div>
                     </div>
@@ -179,16 +192,16 @@
 
                 <!-- Kolom Kanan: Form Booking Cepat (1 Span) -->
                 <div class="lg:col-span-1">
-                    <div id="booking" class="scroll-mt-24 bg-[#111827] border border-gray-800/80 rounded-2xl p-6 shadow-xl sticky top-24">
-                        <h2 class="text-sm font-bold text-white mb-4">Formulir Booking Cepat</h2>
+                    <div id="booking" class="scroll-mt-24 bg-white border border-slate-200 rounded-2xl p-6 shadow-xl sticky top-24">
+                        <h2 class="text-sm font-bold text-slate-900 mb-4">Formulir Booking Cepat</h2>
 
                         @auth
                         <form id="booking-form" action="{{ route('user.bengkel.booking', ['id' => $tenant->getTenantKey()]) }}" method="POST" class="space-y-4 text-xs">
                             @csrf
                             @if ($vehicles->isNotEmpty())
                                 <div>
-                                    <label class="block text-gray-400 mb-1.5">Kendaraan tersimpan</label>
-                                    <select name="vehicle_id" id="saved-vehicle" class="w-full bg-[#161e2e] border border-gray-700/80 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-blue-500">
+                                    <label class="block text-slate-500 mb-1.5">Kendaraan tersimpan</label>
+                                    <select name="vehicle_id" id="saved-vehicle" class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 focus:outline-none focus:border-amber-500">
                                         <option value="">Isi kendaraan baru</option>
                                         @foreach ($vehicles as $vehicle)
                                             <option value="{{ $vehicle->id }}" data-plate="{{ $vehicle->license_plate }}" data-brand="{{ $vehicle->brand }}" data-model="{{ $vehicle->model }}" data-year="{{ $vehicle->year }}" data-odometer="{{ $vehicle->odometer }}">{{ $vehicle->license_plate }} — {{ $vehicle->brand }} {{ $vehicle->model }}</option>
@@ -197,45 +210,45 @@
                                 </div>
                             @endif
                             <div>
-                                <label class="block text-gray-400 mb-1.5">Nomor Plat Kendaraan</label>
+                                <label class="block text-slate-500 mb-1.5">Nomor Plat Kendaraan</label>
                                 <input type="text" name="license_plate" id="booking-plate" value="{{ old('license_plate') }}" required maxlength="20" placeholder="Contoh: B 1234 XYZ"
-                                    class="w-full bg-[#161e2e] border border-gray-700/80 rounded-xl px-3.5 py-2.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500">
+                                    class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 placeholder-slate-500 focus:outline-none focus:border-amber-500">
                             </div>
                             <div class="grid grid-cols-2 gap-3">
                                 <div>
-                                    <label class="block text-gray-400 mb-1.5">Merek Motor</label>
+                                    <label class="block text-slate-500 mb-1.5">Merek Motor</label>
                                     <input type="text" name="brand" id="booking-brand" required maxlength="100" placeholder="Honda"
-                                        class="w-full bg-[#161e2e] border border-gray-700/80 rounded-xl px-3.5 py-2.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500">
+                                        class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 placeholder-slate-500 focus:outline-none focus:border-amber-500">
                                 </div>
                                 <div>
-                                    <label class="block text-gray-400 mb-1.5">Model</label>
+                                    <label class="block text-slate-500 mb-1.5">Model</label>
                                     <input type="text" name="model" id="booking-model" required maxlength="100" placeholder="BeAT"
-                                        class="w-full bg-[#161e2e] border border-gray-700/80 rounded-xl px-3.5 py-2.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500">
+                                        class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 placeholder-slate-500 focus:outline-none focus:border-amber-500">
                                 </div>
                             </div>
                             <div class="grid grid-cols-2 gap-3">
                                 <div>
-                                    <label class="block text-gray-400 mb-1.5">Tahun</label>
+                                    <label class="block text-slate-500 mb-1.5">Tahun</label>
                                     <input type="number" name="year" id="booking-year" min="1900" max="{{ now()->year + 1 }}"
-                                        class="w-full bg-[#161e2e] border border-gray-700/80 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-blue-500">
+                                        class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 focus:outline-none focus:border-amber-500">
                                 </div>
                                 <div>
-                                    <label class="block text-gray-400 mb-1.5">Odometer (km)</label>
+                                    <label class="block text-slate-500 mb-1.5">Odometer (km)</label>
                                     <input type="number" name="odometer" id="booking-odometer" min="0" value="0"
-                                        class="w-full bg-[#161e2e] border border-gray-700/80 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-blue-500">
+                                        class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 focus:outline-none focus:border-amber-500">
                                 </div>
                             </div>
 
                             <div>
-                                <label class="block text-gray-400 mb-1.5">Tanggal Kedatangan</label>
+                                <label class="block text-slate-500 mb-1.5">Tanggal Kedatangan</label>
                                 <input type="date" name="scheduled_date" min="{{ now()->toDateString() }}" value="{{ old('scheduled_date') }}" required
-                                    class="w-full bg-[#161e2e] border border-gray-700/80 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-blue-500">
+                                    class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 focus:outline-none focus:border-amber-500">
                             </div>
 
                             <div>
-                                <label class="block text-gray-400 mb-1.5">Pilih Jam Sesi Antrean</label>
+                                <label class="block text-slate-500 mb-1.5">Pilih Jam Sesi Antrean</label>
                                 <select name="scheduled_time" required
-                                    class="w-full bg-[#161e2e] border border-gray-700/80 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-blue-500">
+                                    class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 focus:outline-none focus:border-amber-500">
                                     <option value="09:00">09:00</option>
                                     <option value="10:00">10:00</option>
                                     <option value="13:00">13:00</option>
@@ -243,25 +256,25 @@
                             </div>
 
                             <div>
-                                <label class="block text-gray-400 mb-1.5">Keluhan / Catatan (Opsional)</label>
+                                <label class="block text-slate-500 mb-1.5">Keluhan / Catatan (Opsional)</label>
                                 <textarea name="complaint" rows="2" maxlength="2000" placeholder="Contoh: Rem belakang agak bunyi..."
-                                    class="w-full bg-[#161e2e] border border-gray-700/80 rounded-xl px-3.5 py-2.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"></textarea>
+                                    class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-900 placeholder-slate-500 focus:outline-none focus:border-amber-500"></textarea>
                             </div>
 
-                            <div class="pt-2 border-t border-gray-800">
-                                <div class="flex justify-between text-gray-400 mb-3">
+                            <div class="pt-2 border-t border-slate-200">
+                                <div class="flex justify-between text-slate-500 mb-3">
                                     <span>Estimasi Total</span>
-                                    <span id="booking-estimate" class="text-sm font-bold text-blue-400">Rp 0</span>
+                                    <span id="booking-estimate" class="text-sm font-bold text-amber-700">Rp 0</span>
                                 </div>
                                 <button type="submit"
-                                    class="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-3 rounded-xl text-xs transition shadow-lg shadow-blue-600/30">
+                                    class="w-full bg-amber-600 hover:bg-amber-700 text-white font-medium py-3 rounded-xl text-xs transition shadow-sm shadow-blue-600/30">
                                     Konfirmasi & Ambil Antrean 🚀
                                 </button>
                             </div>
                         </form>
                         @else
-                            <p class="text-xs leading-relaxed text-gray-400">Masuk sebagai pelanggan untuk mengisi booking servis ke bengkel ini.</p>
-                            <a href="{{ route('login') }}" class="mt-4 inline-flex rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-700">Masuk untuk Booking Servis</a>
+                            <p class="text-xs leading-relaxed text-slate-500">Masuk sebagai pelanggan untuk mengisi booking servis ke bengkel ini.</p>
+                            <a href="{{ route('login') }}" class="mt-4 inline-flex rounded-lg bg-amber-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-amber-700">Masuk untuk Booking Servis</a>
                         @endauth
                     </div>
                 </div>
@@ -273,7 +286,7 @@
 
     <!-- Footer -->
     <footer
-        class="border-t border-gray-800/80 py-4 px-6 text-center text-[11px] text-gray-500 flex justify-between max-w-6xl mx-auto w-full mt-12">
+        class="border-t border-slate-200 py-4 px-6 text-center text-[11px] text-slate-500 flex justify-between max-w-6xl mx-auto w-full mt-12">
         <span>© AMAHAY 2026</span>
         <span>SaaS Manajemen Bengkel & Konsumen Portal</span>
     </footer>

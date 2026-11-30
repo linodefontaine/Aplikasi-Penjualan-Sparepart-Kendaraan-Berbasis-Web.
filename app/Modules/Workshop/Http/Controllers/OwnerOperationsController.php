@@ -635,10 +635,9 @@ class OwnerOperationsController extends Controller
     public function storeEmployee(Request $request, TenantPackageCatalog $packageCatalog): RedirectResponse
     {
         $tenant = $this->currentTenant();
-        $employeeLimit = $packageCatalog->employeeLimit($tenant->getAttribute('package'));
         $packageName = $tenant->getAttribute('package');
 
-        $tenant->run(function () use ($request, $employeeLimit, $packageName): void {
+        $tenant->run(function () use ($request, $packageCatalog, $packageName): void {
             $validated = $request->validate([
                 'employee_code' => ['nullable', 'string', 'max:255', Rule::unique('employees', 'employee_code')],
                 'name' => ['required', 'string', 'max:255'],
@@ -648,12 +647,29 @@ class OwnerOperationsController extends Controller
                 'specialization' => ['nullable', 'string', 'max:255'],
             ]);
 
-            if ($employeeLimit !== null && DB::table('employees')->where('status', 'active')->count() >= $employeeLimit) {
+            $positionType = str_contains(mb_strtolower($validated['position']), 'kasir')
+                ? 'kasir'
+                : 'mekanik';
+            $employeeLimit = $packageCatalog->limitForPosition($packageName, $validated['position']);
+
+            $activeEmployees = DB::table('employees')->where('status', 'active');
+            $activeEmployees->where(function ($query) use ($positionType): void {
+                if ($positionType === 'kasir') {
+                    $query->whereRaw('LOWER(position) LIKE ?', ['%kasir%'])
+                        ->orWhereRaw('LOWER(position) LIKE ?', ['%cashier%']);
+                } else {
+                    $query->whereRaw('LOWER(position) LIKE ?', ['%mekanik%'])
+                        ->orWhereRaw('LOWER(position) LIKE ?', ['%mechanic%']);
+                }
+            });
+
+            if ($employeeLimit !== null && $activeEmployees->count() >= $employeeLimit) {
                 throw ValidationException::withMessages([
                     'name' => sprintf(
-                        'Paket %s membatasi maksimal %d karyawan/mekanik aktif.',
+                        'Paket %s membatasi maksimal %d %s aktif.',
                         ucfirst($packageName),
                         $employeeLimit,
+                        $positionType,
                     ),
                 ]);
             }

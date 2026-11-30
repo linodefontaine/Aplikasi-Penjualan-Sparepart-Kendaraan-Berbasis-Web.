@@ -11,16 +11,11 @@ use PDOException;
 
 class TenantMetricsService
 {
-    private const PACKAGE_PRICES = [
-        'starter' => 99000,
-        'pro' => 249000,
-        'enterprise' => 799000,
-    ];
-
-    public function monthlySummary(): array
+    public function monthlySummary(TenantPackageCatalog $packageCatalog): array
     {
         $periodStart = CarbonImmutable::now()->startOfMonth();
         $nextPeriodStart = $periodStart->addMonth();
+        $plans = $packageCatalog->all(false);
         $tenants = Tenant::query()->with(['domains', 'owner'])->latest()->get();
         $activeTenants = $tenants->filter(fn (Tenant $tenant): bool => $tenant->isActive());
         $rows = [];
@@ -76,7 +71,7 @@ class TenantMetricsService
             'monthlyInvoiceCount' => collect($rows)->sum('invoice_count'),
             'monthlyWorkOrderCount' => collect($rows)->sum('work_order_count'),
             'estimatedMonthlySubscriptions' => $activeTenants->sum(
-                fn (Tenant $tenant): int => self::PACKAGE_PRICES[(string) $tenant->getAttribute('package')] ?? 0,
+                fn (Tenant $tenant): int => $plans[(string) $tenant->getAttribute('package')]['amount'] ?? 0,
             ),
             'monthLabel' => $periodStart->locale('id')->translatedFormat('F Y'),
             'unavailableTenantNames' => $unavailableTenantNames,
@@ -167,16 +162,12 @@ class TenantMetricsService
         ];
     }
 
-    public function packageDistribution(): array
+    public function packageDistribution(TenantPackageCatalog $packageCatalog): array
     {
         $tenants = Tenant::query()->get();
         $distribution = [];
 
-        foreach ([
-            'starter' => 'Starter',
-            'pro' => 'Pro Tenant',
-            'enterprise' => 'Enterprise',
-        ] as $package => $label) {
+        foreach ($packageCatalog->all(false) as $package => $plan) {
             $packageTenants = $tenants->filter(
                 fn (Tenant $tenant): bool => $tenant->getAttribute('package') === $package,
             );
@@ -185,15 +176,15 @@ class TenantMetricsService
 
             $distribution[$package] = [
                 'package' => $package,
-                'label' => $label,
+                'label' => $plan['name'],
                 'active_tenant_count' => $activeTenants->count(),
                 'inactive_tenant_count' => $packageTenants->count() - $activeTenants->count(),
                 'active_user_count' => User::query()
                     ->whereIn('tenant_id', $activeTenantIds)
                     ->whereIn('role', ['Owner', 'Kasir', 'Mekanik'])
                     ->count(),
-                'unit_price' => self::PACKAGE_PRICES[$package],
-                'estimated_monthly_value' => $activeTenants->count() * self::PACKAGE_PRICES[$package],
+                'unit_price' => $plan['amount'],
+                'estimated_monthly_value' => $activeTenants->count() * $plan['amount'],
             ];
         }
 

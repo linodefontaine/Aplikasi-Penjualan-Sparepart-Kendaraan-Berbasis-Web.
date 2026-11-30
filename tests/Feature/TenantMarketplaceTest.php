@@ -99,7 +99,7 @@ class TenantMarketplaceTest extends TestCase
                 ->assertSee('Booking Servis')
                 ->assertSee('Kampas Rem Marketplace')
                 ->assertSee('Tersedia 3')
-                ->assertSee('Beli / Checkout')
+                ->assertSee('Masuk untuk membeli')
                 ->assertSee('Hubungi via WhatsApp')
                 ->assertSee('Masuk untuk Booking Servis')
                 ->assertDontSee('Sparepart Tenant Lain');
@@ -110,6 +110,105 @@ class TenantMarketplaceTest extends TestCase
                 ->assertSee('Tersedia 3')
                 ->assertDontSee('Sparepart Tenant Lain')
                 ->assertDontSee('Checkout Sparepart');
+        } finally {
+            tenancy()->end();
+            DB::purge('tenant');
+            $tenant->delete();
+            $otherTenant->delete();
+        }
+    }
+
+    public function test_customer_cart_is_isolated_per_tenant_and_cleared_only_after_successful_payment(): void
+    {
+        $tenant = $this->createTenantForMainAccount('081298765440');
+        $otherTenant = $this->createTenantForMainAccount('081298765441');
+        $this->configureMarketplace($tenant);
+        $this->configureMarketplace($otherTenant);
+        $partId = $this->createPart($tenant, 3, 'Kampas Bengkel Pertama');
+        $otherPartId = $this->createPart($otherTenant, 4, 'Oli Bengkel Kedua');
+        $customer = User::factory()->create(['role' => 'Pelanggan']);
+        $cartKey = 'cart.tenant.'.$tenant->getTenantKey();
+        $otherCartKey = 'cart.tenant.'.$otherTenant->getTenantKey();
+
+        try {
+            $this->actingAs($customer)
+                ->post(route('user.bengkel.keranjang.add', ['id' => $tenant->getTenantKey()]), [
+                    'part_id' => $partId,
+                    'quantity' => 1,
+                    'buy_now' => 0,
+                ])
+                ->assertRedirect(route('user.bengkel.keranjang', ['id' => $tenant->getTenantKey()]));
+            $this->from(route('user.bengkel.keranjang', ['id' => $tenant->getTenantKey()]))
+                ->post(route('user.bengkel.keranjang.add', ['id' => $tenant->getTenantKey()]), [
+                    'part_id' => $partId,
+                    'quantity' => 3,
+                    'buy_now' => 0,
+                ])
+                ->assertSessionHasErrors('quantity');
+            $this->post(route('user.bengkel.keranjang.add', ['id' => $otherTenant->getTenantKey()]), [
+                'part_id' => $otherPartId,
+                'quantity' => 2,
+                'buy_now' => 0,
+            ])->assertRedirect(route('user.bengkel.keranjang', ['id' => $otherTenant->getTenantKey()]));
+
+            $this->assertSame([$partId => 1], session($cartKey));
+            $this->assertSame([$otherPartId => 2], session($otherCartKey));
+            $this->get(route('user.bengkel.keranjang', ['id' => $tenant->getTenantKey()]))
+                ->assertOk()
+                ->assertSee('Kampas Bengkel Pertama')
+                ->assertDontSee('Oli Bengkel Kedua');
+            $this->get(route('user.bengkel.keranjang', ['id' => $otherTenant->getTenantKey()]))
+                ->assertOk()
+                ->assertSee('Oli Bengkel Kedua')
+                ->assertDontSee('Kampas Bengkel Pertama');
+
+            $this->post(route('user.bengkel.keranjang.selection', ['id' => $tenant->getTenantKey()]), [
+                'selected' => [$partId],
+            ])->assertSessionHasNoErrors();
+
+            $response = $this->post(route('user.bengkel.pesanan.store', ['id' => $tenant->getTenantKey()]), [
+                'cart_checkout' => 1,
+                'items' => [
+                    ['part_id' => $partId, 'quantity' => 1],
+                ],
+                'payment_method' => 'cash',
+                'fulfillment_method' => 'pickup',
+                'customer_note' => 'Mohon disiapkan.',
+            ]);
+            $invoice = basename((string) parse_url($response->headers->get('Location'), PHP_URL_PATH));
+            $response->assertRedirect(route('user.bengkel.pembayaran', [
+                'id' => $tenant->getTenantKey(),
+                'invoice' => $invoice,
+            ]));
+
+            $this->post(route('user.bengkel.pembayaran.simulasi', [
+                'id' => $tenant->getTenantKey(),
+                'invoice' => $invoice,
+            ]), ['payment_method' => 'cash'])
+                ->assertRedirect(route('user.bengkel.pembayaran', [
+                    'id' => $tenant->getTenantKey(),
+                    'invoice' => $invoice,
+                ]));
+
+            $this->assertNull(session($cartKey));
+            $this->assertSame([$otherPartId => 2], session($otherCartKey));
+            $this->get(route('user.riwayat'))
+                ->assertOk()
+                ->assertSee($invoice);
+
+            $tenant->run(function () use ($partId, $invoice): void {
+                $this->assertDatabaseHas('spare_parts', ['id' => $partId, 'stock' => 2]);
+                $this->assertDatabaseHas('sales', [
+                    'invoice_number' => $invoice,
+                    'status' => 'completed',
+                    'notes' => 'Mohon disiapkan.',
+                ]);
+                $this->assertDatabaseHas('payments', [
+                    'sale_id' => DB::table('sales')->where('invoice_number', $invoice)->value('id'),
+                    'status' => 'completed',
+                ]);
+                $this->assertDatabaseCount('inventory_movements', 1);
+            });
         } finally {
             tenancy()->end();
             DB::purge('tenant');

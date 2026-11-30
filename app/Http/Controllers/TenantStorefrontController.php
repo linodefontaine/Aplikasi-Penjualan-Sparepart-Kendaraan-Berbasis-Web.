@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Tenant;
 use App\Modules\Workshop\Payments\DemoPaymentMethods;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -42,7 +43,7 @@ class TenantStorefrontController extends Controller
                 ->groupBy('sale_items.spare_part_id');
 
             $parts = DB::table('spare_parts')
-                ->leftJoinSub($reservedParts, 'reserved_parts', function (Builder $join): void {
+                ->leftJoinSub($reservedParts, 'reserved_parts', function (JoinClause $join): void {
                     $join->on('reserved_parts.spare_part_id', '=', 'spare_parts.id');
                 })
                 ->where('spare_parts.is_active', true)
@@ -76,6 +77,7 @@ class TenantStorefrontController extends Controller
                 return $part;
             });
         });
+        $cart = $request->session()->get('cart.tenant.'.$tenant->getTenantKey(), []);
 
         return view('bengkel.katalog', [
             'tenant' => $tenant,
@@ -83,6 +85,7 @@ class TenantStorefrontController extends Controller
             'search' => $search,
             'paymentMethods' => $tenant->getAttribute('payment_methods') ?? [],
             'fulfillmentModes' => $tenant->getAttribute('fulfillment_modes') ?? [],
+            'cartItemCount' => is_array($cart) ? array_sum(array_map('intval', $cart)) : 0,
         ]);
     }
 
@@ -99,6 +102,7 @@ class TenantStorefrontController extends Controller
             'items.*.quantity' => ['required', 'integer', 'between:1,1000'],
             'payment_method' => ['nullable', Rule::in($paymentKeys)],
             'fulfillment_method' => ['nullable', Rule::in($availableFulfillmentModes)],
+            'cart_checkout' => ['sometimes', 'boolean'],
             'delivery_address' => [
                 Rule::requiredIf(in_array($request->input('fulfillment_method'), ['delivery', 'shipping'], true)),
                 'nullable',
@@ -247,6 +251,36 @@ class TenantStorefrontController extends Controller
                 return $invoiceNumber;
             });
         });
+
+        if ($request->boolean('cart_checkout')) {
+            $tenantKey = (string) $tenant->getTenantKey();
+            $cart = $request->session()->get('cart.tenant.'.$tenantKey, []);
+            $selectedIds = $request->session()->get('cart.selected.'.$tenantKey, []);
+            $expectedItems = [];
+            if (is_array($cart) && is_array($selectedIds)) {
+                $selectedLookup = array_fill_keys(array_map('intval', $selectedIds), true);
+                foreach ($cart as $partId => $quantity) {
+                    if (isset($selectedLookup[(int) $partId])) {
+                        $expectedItems[(int) $partId] = (int) $quantity;
+                    }
+                }
+            }
+            $submittedItems = collect($validated['items'])
+                ->mapWithKeys(fn (array $item): array => [(int) $item['part_id'] => (int) $item['quantity']])
+                ->all();
+            ksort($expectedItems);
+            ksort($submittedItems);
+
+            if ($expectedItems !== [] && $expectedItems === $submittedItems) {
+                $checkouts = $request->session()->get('cart.checkouts.'.$tenantKey, []);
+                $checkouts = is_array($checkouts) ? $checkouts : [];
+                $checkouts[$invoiceNumber] = hash('sha256', serialize([
+                    is_array($cart) ? $cart : [],
+                    is_array($selectedIds) ? $selectedIds : [],
+                ]));
+                $request->session()->put('cart.checkouts.'.$tenantKey, $checkouts);
+            }
+        }
 
         return redirect()->route('user.bengkel.pembayaran', [
             'id' => $tenant->getTenantKey(),
