@@ -6,11 +6,19 @@ use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-class EnsureUserHasRole
+/**
+ * Enforcement server-side untuk konteks (admin/tenant). Menu tersembunyi bukan
+ * authorization; setiap route internal tetap ditolak 403 bila role tidak cocok.
+ * Kontrak role penuh (policy + tenant membership) menyusul Modul 4–5.
+ */
+final class EnsureUserHasRole
 {
-    public function handle(Request $request, Closure $next, string ...$roles): Response
+    public function handle(Request $request, Closure $next, string $role): Response
     {
-        if (! $request->user() || ! in_array($request->user()->role, $roles, true)) {
+        $user = $request->user();
+
+        // Guest ditangani middleware auth; di sini fokus pada role/status.
+        if ($user === null || ! $user->hasRole($role)) {
             abort(403);
         }
 

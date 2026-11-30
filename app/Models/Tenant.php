@@ -2,24 +2,42 @@
 
 namespace App\Models;
 
+use Database\Factories\TenantFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
-use Stancl\Tenancy\Contracts\TenantWithDatabase;
-use Stancl\Tenancy\Database\Concerns\HasDatabase;
-use Stancl\Tenancy\Database\Concerns\HasDomains;
-use Stancl\Tenancy\Database\Models\Tenant as BaseTenant;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
-class Tenant extends BaseTenant implements TenantWithDatabase
+class Tenant extends Model
 {
-    use HasDatabase, HasDomains;
+    /** @use HasFactory<TenantFactory> */
+    use HasFactory, SoftDeletes;
+
+    // canteen_id di-set eksplisit (bukan dari request pelanggan).
+    protected $fillable = ['code', 'slug', 'display_name', 'status'];
 
     public function isActive(): bool
     {
-        return ($this->getAttribute('status') ?? 'active') === 'active';
+        return $this->status === 'active';
     }
 
-    public function owner(): HasOne
+    /** @return BelongsTo<Canteen, $this> */
+    public function canteen(): BelongsTo
     {
-        return $this->hasOne(User::class, 'tenant_id', 'id')
-            ->where('role', 'Owner');
+        return $this->belongsTo(Canteen::class);
+    }
+
+    /** @return HasOne<TenantBalance, $this> */
+    public function balance(): HasOne
+    {
+        return $this->hasOne(TenantBalance::class);
+    }
+
+    /** @return HasMany<Menu, $this> */
+    public function menus(): HasMany
+    {
+        return $this->hasMany(Menu::class);
     }
 }
