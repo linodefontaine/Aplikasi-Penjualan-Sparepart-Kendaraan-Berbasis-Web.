@@ -190,6 +190,16 @@ class TenantMarketplaceTest extends TestCase
                     'invoice' => $invoice,
                 ]));
 
+            $tenant->run(function () use ($invoice): void {
+                $sale = DB::table('sales')->where('invoice_number', $invoice)->first();
+                $payment = DB::table('payments')->where('sale_id', $sale->id)->first();
+
+                $this->assertSame('pending', $sale->status);
+                $this->assertSame('cash', $payment->payment_method);
+                $this->assertSame('pending', $payment->status);
+                $this->assertNull($payment->paid_at);
+            });
+
             $this->assertNull(session($cartKey));
             $this->assertSame([$otherPartId => 2], session($otherCartKey));
             $this->get(route('user.riwayat'))
@@ -197,17 +207,17 @@ class TenantMarketplaceTest extends TestCase
                 ->assertSee($invoice);
 
             $tenant->run(function () use ($partId, $invoice): void {
-                $this->assertDatabaseHas('spare_parts', ['id' => $partId, 'stock' => 2]);
+                $this->assertDatabaseHas('spare_parts', ['id' => $partId, 'stock' => 3]);
                 $this->assertDatabaseHas('sales', [
                     'invoice_number' => $invoice,
-                    'status' => 'completed',
+                    'status' => 'pending',
                     'notes' => 'Mohon disiapkan.',
                 ]);
                 $this->assertDatabaseHas('payments', [
                     'sale_id' => DB::table('sales')->where('invoice_number', $invoice)->value('id'),
-                    'status' => 'completed',
+                    'status' => 'pending',
                 ]);
-                $this->assertDatabaseCount('inventory_movements', 1);
+                $this->assertDatabaseCount('inventory_movements', 0);
             });
         } finally {
             tenancy()->end();

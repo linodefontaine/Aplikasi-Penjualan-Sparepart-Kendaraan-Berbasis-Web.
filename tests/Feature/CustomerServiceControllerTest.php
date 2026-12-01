@@ -96,6 +96,24 @@ class CustomerServiceControllerTest extends TestCase
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);
+            $workOrderSaleId = DB::table('sales')->insertGetId([
+                'invoice_number' => 'INV-WO-PORTAL-PENDING',
+                'customer_id' => $customerId,
+                'work_order_id' => $workOrderId,
+                'status' => 'pending',
+                'subtotal' => 25000,
+                'total' => 25000,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+            DB::table('payments')->insert([
+                'sale_id' => $workOrderSaleId,
+                'payment_method' => 'cash',
+                'amount' => 25000,
+                'status' => 'pending',
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
             DB::table('work_orders')->insert([
                 'work_order_number' => 'WO-PORTAL-DONE',
                 'customer_id' => $customerId,
@@ -234,7 +252,51 @@ class CustomerServiceControllerTest extends TestCase
                 ->assertSee('Pemeriksaan rem')
                 ->assertSee('B 1234 TEST')
                 ->assertSee('Cetak / Lihat Struk')
+                ->assertSee('Status Pembayaran')
+                ->assertSee('Bayar Sekarang')
                 ->assertSee(route('user.bengkel.detail', ['id' => $tenant->getTenantKey()]), false);
+
+            $this->get(route('user.bengkel.pembayaran', [
+                'id' => $tenant->getTenantKey(),
+                'invoice' => 'INV-WO-PORTAL-PENDING',
+            ]))
+                ->assertOk()
+                ->assertSee('Pilih metode pembayaran')
+                ->assertSee('QRIS')
+                ->assertSee('Virtual Account BCA')
+                ->assertSee('Bayar di Toko (Tunai)')
+                ->assertSee('Konfirmasi & Selesaikan Pembayaran');
+
+            $this->post(route('user.bengkel.pembayaran.metode', [
+                'id' => $tenant->getTenantKey(),
+                'invoice' => 'INV-WO-PORTAL-PENDING',
+            ]), ['payment_method' => 'va_bca'])
+                ->assertRedirect();
+            $this->post(route('user.bengkel.pembayaran.simulasi', [
+                'id' => $tenant->getTenantKey(),
+                'invoice' => 'INV-WO-PORTAL-PENDING',
+            ]), ['payment_method' => 'va_bca'])
+                ->assertRedirect()
+                ->assertSessionHas('success');
+
+            $tenant->run(function () use ($workOrderSaleId): void {
+                $this->assertDatabaseHas('sales', [
+                    'id' => $workOrderSaleId,
+                    'status' => 'completed',
+                ]);
+                $this->assertDatabaseHas('payments', [
+                    'sale_id' => $workOrderSaleId,
+                    'payment_method' => 'va_bca',
+                    'status' => 'completed',
+                ]);
+            });
+            $this->get(route('user.riwayat.detail', [
+                'tenant' => $tenant->getTenantKey(),
+                'code' => 'WO-PORTAL-001',
+            ]))
+                ->assertOk()
+                ->assertSee('LUNAS')
+                ->assertSee('Virtual Account BCA');
 
             $this->get(route('user.riwayat.detail', [
                 'tenant' => $tenant->getTenantKey(),

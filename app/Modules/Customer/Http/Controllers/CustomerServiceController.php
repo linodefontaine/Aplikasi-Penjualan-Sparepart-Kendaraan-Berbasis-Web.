@@ -89,12 +89,12 @@ class CustomerServiceController extends Controller
                     ->get()
                     ->groupBy('sale_id');
 
-                $sales = $sales->map(function (object $sale) use ($payments, $saleItems, $request): object {
+                $sales = $sales->map(function (object $sale) use ($payments, $saleItems, $workOrder): object {
                     $sale->payment = $payments->get($sale->id);
                     $sale->items = $saleItems->get($sale->id, collect());
                     $sale->can_pay = $sale->status === 'pending'
                         && $sale->payment?->status === 'pending'
-                        && (int) $sale->customer_id === (int) $request->user()->getKey();
+                        && ($sale->customer_id === null || (int) $sale->customer_id === (int) $workOrder->customer_id);
 
                     return $sale;
                 });

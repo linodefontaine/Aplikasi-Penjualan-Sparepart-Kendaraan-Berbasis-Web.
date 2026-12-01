@@ -156,7 +156,8 @@
                         <div class="mt-5 grid gap-4 sm:grid-cols-[160px_1fr] sm:items-center">
                             <div class="mx-auto rounded-xl bg-white p-2" aria-label="Kode QRIS demo">{!! $qrisSvg !!}</div>
                             <div class="space-y-2">
-                                <p class="text-xs font-semibold text-slate-900">Pindai QRIS demo</p>
+                                <p class="text-xs font-semibold text-slate-900">Pindai QRIS dinamis demo</p>
+                                <p class="text-xs font-semibold text-amber-700">Nominal: Rp {{ number_format($order['payment']->amount, 0, ',', '.') }}</p>
                                 <p class="text-[10px] leading-relaxed text-slate-500">QR ini hanya simulasi lokal dan tidak menerima pembayaran sungguhan.</p>
                                 <p class="text-[10px] text-slate-500">Referensi: <span class="font-mono text-slate-900">{{ $order['attempt']->payment_reference }}</span></p>
                                 <p class="text-[10px] text-slate-500">Berlaku sampai {{ \Illuminate\Support\Carbon::parse($order['attempt']->expires_at)->timezone('Asia/Jakarta')->format('d M Y H:i').' WIB' }}</p>
@@ -165,7 +166,7 @@
                         <form method="POST" action="{{ route('user.bengkel.pembayaran.simulasi', ['id' => $tenant->getTenantKey(), 'invoice' => $order['sale']->invoice_number]) }}" class="mt-5">
                             @csrf
                             <input type="hidden" name="payment_method" value="qris">
-                            <button type="submit" class="w-full rounded-xl bg-amber-600 px-4 py-3 text-xs font-bold text-white transition hover:bg-amber-700">Simulasi Pembayaran Berhasil</button>
+                            <button type="submit" class="w-full rounded-xl bg-amber-600 px-4 py-3 text-xs font-bold text-white transition hover:bg-amber-700">Konfirmasi &amp; Selesaikan Pembayaran</button>
                         </form>
                     @else
                         <p class="mt-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-700">{{ $order['expired'] ? 'QRIS sebelumnya kedaluwarsa. Buat tagihan baru.' : 'Buat QRIS demo untuk menampilkan kode pembayaran.' }}</p>
@@ -188,7 +189,7 @@
                         <form method="POST" action="{{ route('user.bengkel.pembayaran.simulasi', ['id' => $tenant->getTenantKey(), 'invoice' => $order['sale']->invoice_number]) }}" class="mt-5">
                             @csrf
                             <input type="hidden" name="payment_method" value="{{ $selectedMethod }}">
-                            <button type="submit" class="w-full rounded-xl bg-amber-600 px-4 py-3 text-xs font-bold text-white hover:bg-amber-700">Simulasi Pembayaran Berhasil</button>
+                            <button type="submit" class="w-full rounded-xl bg-amber-600 px-4 py-3 text-xs font-bold text-white hover:bg-amber-700">Konfirmasi &amp; Selesaikan Pembayaran</button>
                         </form>
                     @endif
                 @elseif ($selectedMethod === 'ewallet')
@@ -200,19 +201,19 @@
                         <form method="POST" action="{{ route('user.bengkel.pembayaran.simulasi', ['id' => $tenant->getTenantKey(), 'invoice' => $order['sale']->invoice_number]) }}" class="mt-5">
                             @csrf
                             <input type="hidden" name="payment_method" value="ewallet">
-                            <button type="submit" class="w-full rounded-xl bg-amber-600 px-4 py-3 text-xs font-bold text-white hover:bg-amber-700">Simulasi Pembayaran Berhasil</button>
+                            <button type="submit" class="w-full rounded-xl bg-amber-600 px-4 py-3 text-xs font-bold text-white hover:bg-amber-700">Konfirmasi &amp; Selesaikan Pembayaran</button>
                         </form>
                     @endif
                 @elseif ($selectedMethod === 'cash')
                     <div class="mt-5 rounded-xl border border-slate-200 bg-white p-4">
                         <p class="text-xs font-semibold text-slate-900">Bayar di Tempat / Ambil di Toko</p>
-                        <p class="mt-2 text-[11px] leading-relaxed text-slate-500">Tunjukkan invoice saat mengambil sparepart di bengkel. Untuk demo presentasi, Anda dapat menandai pembayaran sebagai berhasil.</p>
+                        <p class="mt-2 text-[11px] leading-relaxed text-slate-500">Konfirmasi ini mencatat pesanan sebagai menunggu pembayaran. Tagihan baru berstatus lunas setelah kasir bengkel menerima uang tunai.</p>
                     </div>
                     @if ($methodReady)
                         <form method="POST" action="{{ route('user.bengkel.pembayaran.simulasi', ['id' => $tenant->getTenantKey(), 'invoice' => $order['sale']->invoice_number]) }}" class="mt-5">
                             @csrf
                             <input type="hidden" name="payment_method" value="cash">
-                            <button type="submit" class="w-full rounded-xl bg-amber-600 px-4 py-3 text-xs font-bold text-white hover:bg-amber-700">Simulasi Pembayaran Berhasil</button>
+                            <button type="submit" class="w-full rounded-xl bg-amber-600 px-4 py-3 text-xs font-bold text-white hover:bg-amber-700">Konfirmasi &amp; Selesaikan Pembayaran</button>
                         </form>
                     @endif
                 @else
