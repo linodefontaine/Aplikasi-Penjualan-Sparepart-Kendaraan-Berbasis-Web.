@@ -23,7 +23,12 @@
     @php
         $isWorkOrder = $entryType === 'work_order';
         $paymentStatus = $payment?->status;
-        $isPaid = $paymentStatus === 'completed' || (! $isWorkOrder && $record->status === 'completed');
+        $workOrderPaid = $isWorkOrder
+            && $sales->isNotEmpty()
+            && $sales->every(fn ($sale) => $sale->payment?->status === 'completed' || $sale->status === 'completed');
+        $isPaid = $isWorkOrder
+            ? $workOrderPaid
+            : ($paymentStatus === 'completed' || $record->status === 'completed');
         $isCancelled = $paymentStatus === 'cancelled' || $record->status === 'cancelled';
         $statusLabel = $isPaid
             ? 'Lunas'
@@ -32,6 +37,19 @@
                 : ($paymentStatus === 'pending' || (! $isWorkOrder && $record->status === 'pending')
                     ? 'Menunggu pembayaran'
                     : ucfirst(str_replace('_', ' ', $record->status))));
+        $paymentStatusLabel = $isPaid
+            ? 'LUNAS'
+            : ($isCancelled ? 'Dibatalkan' : ($isWorkOrder && $sales->isEmpty() ? 'Belum ada tagihan' : 'Belum lunas'));
+        $firstPayableSale = $isWorkOrder ? $sales->firstWhere('can_pay', true) : null;
+        $paymentMethodLabel = fn ($method) => match ($method) {
+            'qris' => 'QRIS',
+            'va_bca' => 'Virtual Account BCA',
+            'va_bri' => 'Virtual Account BRI',
+            'va_bni' => 'Virtual Account BNI',
+            'va_mandiri' => 'Virtual Account Mandiri',
+            'cash' => 'Bayar di Toko (Tunai)',
+            default => ucfirst(str_replace('_', ' ', (string) $method)),
+        };
         $recordDate = $isWorkOrder ? $record->created_at : ($record->sold_at ?? $record->created_at);
         $number = $isWorkOrder ? $record->work_order_number : $record->invoice_number;
         $vehicle = $isWorkOrder ? $record : ($workOrder ?? null);
@@ -55,7 +73,7 @@
                     </p>
                 </div>
                 <span class="rounded-full border border-slate-200 px-3 py-1 text-[10px] font-semibold {{ $isPaid ? 'border-green-200 bg-green-50 text-green-700' : ($isCancelled ? 'bg-slate-100 text-slate-600' : 'border-amber-200 bg-amber-50 text-amber-700') }}">
-                    {{ $statusLabel }}
+                    {{ $isWorkOrder ? $paymentStatusLabel : $statusLabel }}
                 </span>
             </div>
 
@@ -81,6 +99,31 @@
             </div>
 
             @if ($isWorkOrder)
+                <section class="mt-6 rounded-xl border {{ $isPaid ? 'border-green-200 bg-green-50' : 'border-amber-200 bg-amber-50' }} p-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-sm font-bold text-slate-900">Status Pembayaran</h2>
+                            <p class="mt-1 text-xs font-semibold {{ $isPaid ? 'text-green-700' : 'text-amber-700' }}">{{ $paymentStatusLabel }}</p>
+                            @if ($isPaid)
+                                @php($lastPaidSale = $sales->filter(fn ($sale) => $sale->payment?->status === 'completed')->sortByDesc(fn ($sale) => $sale->payment->paid_at)->first())
+                                @if ($lastPaidSale?->payment)
+                                    <p class="mt-1 text-[11px] text-slate-600">
+                                        {{ $paymentMethodLabel($lastPaidSale->payment->payment_method) }}
+                                        @if ($lastPaidSale->payment->paid_at)
+                                            · Lunas {{ \Illuminate\Support\Carbon::parse($lastPaidSale->payment->paid_at)->timezone('Asia/Jakarta')->locale('id')->translatedFormat('d M Y · H:i') }} WIB
+                                        @endif
+                                    </p>
+                                @endif
+                            @elseif ($sales->isEmpty())
+                                <p class="mt-1 text-[11px] text-slate-600">Tagihan pembayaran belum dibuat oleh bengkel.</p>
+                            @endif
+                        </div>
+                        @if ($firstPayableSale)
+                            <a href="{{ route('user.bengkel.pembayaran', ['id' => $tenant->getTenantKey(), 'invoice' => $firstPayableSale->invoice_number]) }}" class="no-print inline-flex rounded-lg bg-amber-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-amber-700">Bayar Sekarang</a>
+                        @endif
+                    </div>
+                </section>
+
                 <div class="mt-6 grid gap-4 sm:grid-cols-2">
                     <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
                         <p class="text-[10px] uppercase tracking-wider text-slate-500">Status pengerjaan</p>
@@ -139,7 +182,15 @@
                                 <div class="flex flex-wrap items-start justify-between gap-3">
                                     <div>
                                         <p class="font-mono text-xs font-semibold text-amber-700">{{ $sale->invoice_number }}</p>
-                                        <p class="mt-1 text-[10px] text-slate-500">Status pembayaran: {{ $salePaid ? 'Lunas' : ($saleCancelled ? 'Dibatalkan' : ($sale->payment?->status ? ucfirst($sale->payment->status) : ucfirst($sale->status))) }}</p>
+                                        <p class="mt-1 text-[10px] text-slate-500">Status pembayaran: <span class="{{ $salePaid ? 'font-semibold text-green-700' : 'text-amber-700' }}">{{ $salePaid ? 'LUNAS' : ($saleCancelled ? 'Dibatalkan' : ($sale->payment?->status ? ucfirst($sale->payment->status) : ucfirst($sale->status))) }}</span></p>
+                                        @if ($sale->payment)
+                                            <p class="mt-1 text-[10px] text-slate-500">
+                                                Metode: {{ $paymentMethodLabel($sale->payment->payment_method) }}
+                                                @if ($sale->payment->paid_at)
+                                                    · {{ \Illuminate\Support\Carbon::parse($sale->payment->paid_at)->timezone('Asia/Jakarta')->locale('id')->translatedFormat('d M Y · H:i') }} WIB
+                                                @endif
+                                            </p>
+                                        @endif
                                     </div>
                                     <p class="text-xs font-bold text-slate-900">Rp {{ number_format($sale->total, 0, ',', '.') }}</p>
                                 </div>
@@ -154,7 +205,7 @@
                                     </div>
                                 @endif
                                 @if ($sale->can_pay)
-                                    <a href="{{ route('user.bengkel.pembayaran', ['id' => $tenant->getTenantKey(), 'invoice' => $sale->invoice_number]) }}" class="no-print mt-3 inline-flex rounded-lg bg-amber-600 px-3 py-2 text-[11px] font-semibold text-white transition hover:bg-amber-700">Lanjutkan Pembayaran</a>
+                                    <a href="{{ route('user.bengkel.pembayaran', ['id' => $tenant->getTenantKey(), 'invoice' => $sale->invoice_number]) }}" class="no-print mt-3 inline-flex rounded-lg bg-amber-600 px-3 py-2 text-[11px] font-semibold text-white transition hover:bg-amber-700">Bayar Sekarang</a>
                                 @elseif ($salePaid)
                                     <a href="{{ route('user.bengkel.pembayaran', ['id' => $tenant->getTenantKey(), 'invoice' => $sale->invoice_number]) }}" class="no-print mt-3 inline-flex rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-[11px] font-semibold text-green-700 transition hover:bg-green-50">Lihat Struk Pembayaran</a>
                                 @endif

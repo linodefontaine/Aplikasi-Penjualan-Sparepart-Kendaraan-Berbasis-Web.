@@ -9,6 +9,7 @@ use App\Modules\Workshop\Payments\Exceptions\GatewayUnavailableException;
 use App\Modules\Workshop\Payments\PaymentService;
 use App\Modules\Workshop\Payments\QrisSvgRenderer;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -31,13 +32,10 @@ class CustomerPaymentController extends Controller
     {
         $tenant = $this->activeTenant($id);
         $order = $tenant->run(function () use ($request, $invoice): ?array {
-            $sale = DB::table('sales')
-                ->join('customers', 'customers.id', '=', 'sales.customer_id')
-                ->where('sales.invoice_number', $invoice)
-                ->where('customers.central_user_id', $request->user()->id)
+            $sale = $this->ownedSaleQuery($request, $invoice)
                 ->first([
                     'sales.*',
-                    'customers.name as customer_name',
+                    DB::raw('COALESCE(sale_customers.name, work_order_customers.name) as customer_name'),
                 ]);
             if ($sale === null) {
                 return null;
@@ -81,6 +79,16 @@ class CustomerPaymentController extends Controller
         $selectedMethod = $order['payment']->payment_method === 'bank_transfer'
             ? 'va_bca'
             : $order['payment']->payment_method;
+        $paymentMethods = $order['sale']->work_order_id !== null
+            ? [
+                'qris' => self::CUSTOMER_PAYMENT_METHODS['qris'],
+                'va_bca' => self::CUSTOMER_PAYMENT_METHODS['va_bca'],
+                'cash' => 'Bayar di Toko (Tunai)',
+            ]
+            : self::CUSTOMER_PAYMENT_METHODS;
+        if (! \array_key_exists($selectedMethod, $paymentMethods)) {
+            $selectedMethod = 'qris';
+        }
         $methodReady = $order['payment']->payment_method === $selectedMethod;
         $paymentDetails = $order['payment']->notes
             ? json_decode($order['payment']->notes, true)
@@ -93,7 +101,7 @@ class CustomerPaymentController extends Controller
             'selectedMethod' => $selectedMethod,
             'methodReady' => $methodReady,
             'paymentDetails' => is_array($paymentDetails) ? $paymentDetails : [],
-            'paymentMethods' => self::CUSTOMER_PAYMENT_METHODS,
+            'paymentMethods' => $paymentMethods,
             'virtualAccountNumber' => $bankCode
                 ? DemoPaymentMethods::virtualAccountNumber((string) $tenant->getTenantKey(), $invoice, $bankCode)
                 : null,
@@ -125,6 +133,8 @@ class CustomerPaymentController extends Controller
                         'payment' => 'Metode pembayaran tidak dapat diubah setelah transaksi selesai.',
                     ]);
                 }
+                $workOrderId = DB::table('sales')->where('id', $payment->sale_id)->value('work_order_id');
+                $this->assertMethodAllowedForWorkOrder($method, $workOrderId);
 
                 DB::table('payments')->where('id', $payment->id)->update([
                     'payment_method' => $method,
@@ -159,7 +169,42 @@ class CustomerPaymentController extends Controller
         $tenant = $this->activeTenant($id);
 
         $paymentCompleted = $tenant->run(function () use ($request, $invoice, $method, $paymentService): bool {
+            if ($method === 'cash') {
+                return DB::transaction(function () use ($request, $invoice, $method): bool {
+                    $payment = $this->ownedPayment($request, $invoice, lockForUpdate: true);
+                    $sale = DB::table('sales')
+                        ->where('id', $payment->sale_id)
+                        ->lockForUpdate()
+                        ->first(['id', 'work_order_id', 'status', 'total']);
+                    abort_if($sale === null, 404);
+                    $this->assertMethodAllowedForWorkOrder($method, $sale->work_order_id);
+
+                    if ($payment->status !== 'pending' || $sale->status !== 'pending') {
+                        throw ValidationException::withMessages([
+                            'payment' => 'Transaksi tidak lagi menunggu pembayaran.',
+                        ]);
+                    }
+
+                    if ($payment->payment_method !== $method
+                        || round((float) $sale->total, 2) !== round((float) $payment->amount, 2)) {
+                        throw ValidationException::withMessages([
+                            'payment' => 'Periksa metode dan nominal pembayaran sebelum melanjutkan.',
+                        ]);
+                    }
+
+                    DB::table('payments')->where('id', $payment->id)->update([
+                        'status' => 'pending',
+                        'paid_at' => null,
+                        'updated_at' => now(),
+                    ]);
+
+                    return false;
+                }, attempts: 3);
+            }
+
             $payment = $this->ownedPayment($request, $invoice);
+            $workOrderId = DB::table('sales')->where('id', $payment->sale_id)->value('work_order_id');
+            $this->assertMethodAllowedForWorkOrder($method, $workOrderId);
             if ($payment->payment_method !== $method) {
                 throw ValidationException::withMessages([
                     'payment_method' => 'Pilih metode pembayaran yang sedang ditampilkan.',
@@ -209,16 +254,14 @@ class CustomerPaymentController extends Controller
         }
 
         return $this->paymentRedirect($tenant, $invoice)
-            ->with('success', 'Pembayaran demo berhasil. Bukti lunas tersedia di bawah.');
+            ->with('success', $paymentCompleted
+                ? 'Pembayaran demo berhasil. Bukti lunas tersedia di bawah.'
+                : 'Pesanan dicatat untuk pembayaran tunai di toko. Status tetap menunggu sampai kasir menerima pembayaran.');
     }
 
     private function ownedPayment(Request $request, string $invoice, bool $lockForUpdate = false): object
     {
-        $saleQuery = DB::table('sales')
-            ->join('customers', 'customers.id', '=', 'sales.customer_id')
-            ->where('sales.invoice_number', $invoice)
-            ->where('customers.central_user_id', $request->user()->id)
-            ->select('sales.id');
+        $saleQuery = $this->ownedSaleQuery($request, $invoice)->select('sales.id');
         if ($lockForUpdate) {
             $saleQuery->lockForUpdate();
         }
@@ -235,6 +278,76 @@ class CustomerPaymentController extends Controller
         abort_if($payment === null, 404);
 
         return $payment;
+    }
+
+    private function ownedSaleQuery(Request $request, string $invoice): Builder
+    {
+        $email = $this->customerEmail($request->user()->email);
+        $phoneCandidates = $email === null ? $this->phoneCandidates($request->user()->phone) : [];
+
+        return DB::table('sales')
+            ->leftJoin('customers as sale_customers', 'sale_customers.id', '=', 'sales.customer_id')
+            ->leftJoin('work_orders', 'work_orders.id', '=', 'sales.work_order_id')
+            ->leftJoin('customers as work_order_customers', 'work_order_customers.id', '=', 'work_orders.customer_id')
+            ->where('sales.invoice_number', $invoice)
+            ->where(function (Builder $query) use ($request, $email, $phoneCandidates): void {
+                foreach (['sale_customers', 'work_order_customers'] as $alias) {
+                    $query->orWhere(function (Builder $customerQuery) use ($request, $email, $phoneCandidates, $alias): void {
+                        $customerQuery->where("{$alias}.central_user_id", $request->user()->id)
+                            ->orWhere(function (Builder $contactQuery) use ($email, $phoneCandidates, $alias): void {
+                                $contactQuery->whereNull("{$alias}.central_user_id");
+                                if ($email !== null) {
+                                    $contactQuery->whereRaw("LOWER({$alias}.email) = ?", [$email]);
+                                } elseif ($phoneCandidates !== []) {
+                                    $phoneDigits = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE({$alias}.phone, ' ', ''), '-', ''), '+', ''), '(', ''), ')', '')";
+                                    $placeholders = implode(', ', array_fill(0, \count($phoneCandidates), '?'));
+                                    $contactQuery->whereRaw("{$phoneDigits} IN ({$placeholders})", $phoneCandidates);
+                                } else {
+                                    $contactQuery->whereRaw('1 = 0');
+                                }
+                            });
+                    });
+                }
+            });
+    }
+
+    private function customerEmail(?string $email): ?string
+    {
+        if (! filter_var($email, FILTER_VALIDATE_EMAIL)
+            || str_ends_with(mb_strtolower((string) $email), '@accounts.amahay.invalid')) {
+            return null;
+        }
+
+        return mb_strtolower($email);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function phoneCandidates(?string $phone): array
+    {
+        $digits = preg_replace('/\D+/', '', $phone ?? '');
+        if ($digits === '') {
+            return [];
+        }
+
+        $candidates = [$digits];
+        if (str_starts_with($digits, '62')) {
+            $candidates[] = '0'.substr($digits, 2);
+        } elseif (str_starts_with($digits, '0')) {
+            $candidates[] = '62'.substr($digits, 1);
+        }
+
+        return array_values(array_unique($candidates));
+    }
+
+    private function assertMethodAllowedForWorkOrder(string $method, ?int $workOrderId): void
+    {
+        if ($workOrderId !== null && ! \in_array($method, ['qris', 'va_bca', 'cash'], true)) {
+            throw ValidationException::withMessages([
+                'payment_method' => 'Pilih QRIS, Virtual Account BCA, atau tunai di toko untuk pembayaran work order.',
+            ]);
+        }
     }
 
     private function activeTenant(string $id): Tenant
