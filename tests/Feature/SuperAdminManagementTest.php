@@ -38,6 +38,23 @@ class SuperAdminManagementTest extends TestCase
             ->assertSee('Pemantauan uptime belum dikonfigurasi.');
     }
 
+    public function test_superadmin_settings_show_the_central_brand_and_domain(): void
+    {
+        $admin = User::factory()->create(['role' => 'Super Admin']);
+
+        $this->actingAs($admin)
+            ->get(route('superadmin.pengaturan'))
+            ->assertOk()
+            ->assertSee('Nama Aplikasi')
+            ->assertSee('AMAHAY')
+            ->assertSee('URL Utama')
+            ->assertSee('https://yumayume.id');
+
+        $this->assertContains('yumayume.id', config('tenancy.central_domains'));
+        $this->assertContains('127.0.0.1', config('tenancy.central_domains'));
+        $this->assertContains('localhost', config('tenancy.central_domains'));
+    }
+
     public function test_superadmin_can_manage_plans_and_changes_sync_to_registration_and_estimates(): void
     {
         Event::fake([TenantCreated::class]);
@@ -118,7 +135,6 @@ class SuperAdminManagementTest extends TestCase
 
     public function test_superadmin_can_create_a_tenant_from_tenant_management(): void
     {
-        Event::fake([TenantCreated::class]);
         $admin = User::factory()->create(['role' => 'Super Admin']);
 
         $this->actingAs($admin)
@@ -138,6 +154,13 @@ class SuperAdminManagementTest extends TestCase
         $this->post(route('tenant.store'), [
             'tenant_name' => 'Bengkel Superadmin',
             'subdomain' => 'bengkel-superadmin',
+            'owner_name' => 'Owner Superadmin',
+            'owner_email' => 'owner-superadmin@example.test',
+            'owner_password' => 'ownerpass123',
+            'owner_password_confirmation' => 'ownerpass123',
+            'phone' => '08123456789',
+            'address' => 'Jalan Superadmin No. 1',
+            'city' => 'Jakarta',
             'package' => 'pro',
         ])
             ->assertRedirect(route('superadmin.tenant'))
@@ -146,9 +169,18 @@ class SuperAdminManagementTest extends TestCase
         $tenant = Tenant::query()->where('data->tenant_name', 'Bengkel Superadmin')->firstOrFail();
         $this->assertSame('active', $tenant->getAttribute('status'));
         $this->assertSame('pro', $tenant->getAttribute('package'));
+        $this->assertSame('Jalan Superadmin No. 1', $tenant->getAttribute('address'));
+        $this->assertSame('Jakarta', $tenant->getAttribute('city'));
         $this->assertDatabaseHas('domains', [
             'tenant_id' => $tenant->getTenantKey(),
-            'domain' => 'bengkel-superadmin.yuma.yume.tech',
+            'domain' => 'bengkel-superadmin.yumayume.id',
+        ]);
+        $this->assertDatabaseHas('users', [
+            'email' => 'owner-superadmin@example.test',
+            'name' => 'Owner Superadmin',
+            'phone' => '08123456789',
+            'role' => 'Owner',
+            'tenant_id' => $tenant->getTenantKey(),
         ]);
         $this->assertDatabaseHas('users', [
             'id' => $admin->id,
@@ -160,8 +192,72 @@ class SuperAdminManagementTest extends TestCase
         $this->get(route('superadmin.tenant'))
             ->assertOk()
             ->assertSee('Tenant Bengkel Superadmin berhasil dibuat.')
-            ->assertSee('Bengkel Superadmin');
-        Event::assertDispatched(TenantCreated::class);
+            ->assertSee('Bengkel Superadmin')
+            ->assertSee('owner-superadmin@example.test')
+            ->assertSee('Jalan Superadmin No. 1');
+        $profile = $tenant->run(fn () => DB::connection('tenant')->table('workshop_settings')->where('id', 1)->first());
+        $this->assertSame('Bengkel Superadmin', $profile->workshop_name);
+        $this->assertSame('Owner Superadmin', $profile->owner_name);
+        $this->assertSame('pro', $profile->package);
+    }
+
+    public function test_superadmin_can_edit_tenant_biodata_and_syncs_tenant_settings(): void
+    {
+        $tenant = Tenant::create([
+            'tenant_name' => 'Bengkel Lama',
+            'owner_name' => 'Owner Lama',
+            'owner_email' => 'owner-lama@example.test',
+            'phone' => '08123456789',
+            'address' => 'Jalan Lama No. 1',
+            'city' => 'Bandung',
+            'package' => 'starter',
+            'status' => 'active',
+        ]);
+        $tenant->createDomain('bengkel-lama.yumayume.id');
+        $owner = User::factory()->create([
+            'name' => 'Owner Lama',
+            'email' => 'owner-lama@example.test',
+            'phone' => '08123456789',
+            'role' => 'Owner',
+            'tenant_id' => $tenant->getTenantKey(),
+        ]);
+        $admin = User::factory()->create(['role' => 'Super Admin']);
+
+        $this->actingAs($admin)
+            ->get(route('superadmin.tenant.edit', $tenant))
+            ->assertOk()
+            ->assertSee('Edit Biodata Bengkel')
+            ->assertSee('Email Owner')
+            ->assertSee('Kota / Kabupaten');
+
+        $this->patch(route('superadmin.tenant.update', $tenant), [
+            'tenant_name' => 'Bengkel Baru',
+            'subdomain' => 'bengkel-baru',
+            'owner_name' => 'Owner Baru',
+            'owner_email' => 'owner-baru@example.test',
+            'owner_password' => 'newpassword123',
+            'owner_password_confirmation' => 'newpassword123',
+            'phone' => '08129876543',
+            'address' => 'Jalan Baru No. 2',
+            'city' => 'Surabaya',
+            'package' => 'pro',
+        ])->assertRedirect(route('superadmin.tenant'));
+
+        $tenant->refresh();
+        $owner->refresh();
+        $this->assertSame('Bengkel Baru', $tenant->getAttribute('tenant_name'));
+        $this->assertSame('pro', $tenant->getAttribute('package'));
+        $this->assertSame('Owner Baru', $owner->name);
+        $this->assertSame('owner-baru@example.test', $owner->email);
+        $this->assertSame('08129876543', $owner->phone);
+        $this->assertDatabaseHas('domains', [
+            'domain' => 'bengkel-baru.yumayume.id',
+            'tenant_id' => $tenant->getTenantKey(),
+        ]);
+        $profile = $tenant->run(fn () => DB::connection('tenant')->table('workshop_settings')->where('id', 1)->first());
+        $this->assertSame('Bengkel Baru', $profile->workshop_name);
+        $this->assertSame('Owner Baru', $profile->owner_name);
+        $this->assertSame('Surabaya', $profile->city);
     }
 
     public function test_superadmin_can_edit_own_profile_and_password(): void
@@ -267,7 +363,7 @@ class SuperAdminManagementTest extends TestCase
             'tenant_name' => 'Bengkel Hapus',
             'package' => 'starter',
         ]);
-        $tenant->createDomain('bengkel-hapus.yuma.yume.tech');
+        $tenant->createDomain('bengkel-hapus.yumayume.id');
         DB::table('subscription_invoices')->insert([
             'tenant_id' => $tenant->getTenantKey(),
             'invoice_number' => 'INV-BENGKEL-HAPUS',
@@ -370,7 +466,7 @@ class SuperAdminManagementTest extends TestCase
             ->get(route('superadmin.paket'))
             ->assertOk()
             ->assertSee('Distribusi Tenant dan Akun Tenant')
-            ->assertSee('Rp 99.000')
+            ->assertSee('Rp 149.000')
             ->assertSee('1')
             ->assertDontSee('8 Bengkel')
             ->assertDontSee('12 Bengkel')

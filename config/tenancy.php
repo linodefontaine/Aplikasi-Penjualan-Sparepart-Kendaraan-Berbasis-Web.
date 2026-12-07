@@ -13,6 +13,11 @@ use Stancl\Tenancy\TenantDatabaseManagers\PostgreSQLDatabaseManager;
 use Stancl\Tenancy\TenantDatabaseManagers\SQLiteDatabaseManager;
 use Stancl\Tenancy\UUIDGenerator;
 
+$configuredCentralDomains = array_map(
+    'trim',
+    explode(',', (string) env('CENTRAL_DOMAINS', 'yumayume.id,127.0.0.1,localhost')),
+);
+
 return [
     'tenant_model' => Tenant::class,
     'id_generator' => UUIDGenerator::class,
@@ -25,13 +30,14 @@ return [
      * Only relevant if you're using the domain or subdomain identification middleware.
      */
     'central_domains' => array_values(array_unique(array_filter([
+        ...$configuredCentralDomains,
         '127.0.0.1',
         'localhost',
-        env('TENANT_BASE_DOMAIN', 'yuma.yume.tech'),
-        parse_url(env('APP_URL', 'https://yuma.yume.tech'), PHP_URL_HOST),
+        env('TENANT_BASE_DOMAIN', 'yumayume.id'),
+        parse_url(env('APP_URL', 'https://yumayume.id'), PHP_URL_HOST),
     ]))),
 
-    'base_domain' => env('TENANT_BASE_DOMAIN', 'yuma.yume.tech'),
+    'base_domain' => env('TENANT_BASE_DOMAIN', 'yumayume.id'),
 
     /**
      * Tenancy bootstrappers are executed when tenancy is initialized.

@@ -9,6 +9,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 final class CustomerDirectoryService
 {
@@ -62,6 +63,13 @@ final class CustomerDirectoryService
             $page,
             ['path' => $request->url()],
         );
+        $paginator->getCollection()->each(function (Tenant $tenant): void {
+            $bannerPath = $tenant->getAttribute('banner_path');
+            $tenant->setAttribute(
+                'banner_url',
+                $bannerPath ? Storage::disk('public')->url($bannerPath) : null,
+            );
+        });
         $query = $request->query();
         unset($query['page']);
 

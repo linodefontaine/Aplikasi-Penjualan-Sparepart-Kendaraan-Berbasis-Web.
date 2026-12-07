@@ -4,6 +4,7 @@ namespace App\Modules\Customer\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
+use App\Modules\Customer\Support\InteractsWithCustomerTenancy;
 use App\Modules\Workshop\Payments\DemoPaymentMethods;
 use App\Modules\Workshop\Payments\Exceptions\GatewayUnavailableException;
 use App\Modules\Workshop\Payments\PaymentService;
@@ -19,6 +20,8 @@ use Illuminate\View\View;
 
 class CustomerPaymentController extends Controller
 {
+    use InteractsWithCustomerTenancy;
+
     private const CUSTOMER_PAYMENT_METHODS = [
         'qris' => 'QRIS',
         'va_bca' => 'Virtual Account BCA',
@@ -30,7 +33,7 @@ class CustomerPaymentController extends Controller
 
     public function show(Request $request, string $id, string $invoice, QrisSvgRenderer $renderer): View
     {
-        $tenant = $this->activeTenant($id);
+        $tenant = $this->activeTenant($id, ['domains']);
         $order = $tenant->run(function () use ($request, $invoice): ?array {
             $sale = $this->ownedSaleQuery($request, $invoice)
                 ->first([
@@ -86,8 +89,12 @@ class CustomerPaymentController extends Controller
                 'cash' => 'Bayar di Toko (Tunai)',
             ]
             : self::CUSTOMER_PAYMENT_METHODS;
+        $sandboxEnabled = (bool) config('services.qris.sandbox_enabled');
+        if (! $sandboxEnabled) {
+            $paymentMethods = ['cash' => self::CUSTOMER_PAYMENT_METHODS['cash']];
+        }
         if (! \array_key_exists($selectedMethod, $paymentMethods)) {
-            $selectedMethod = 'qris';
+            $selectedMethod = $sandboxEnabled ? 'qris' : 'cash';
         }
         $methodReady = $order['payment']->payment_method === $selectedMethod;
         $paymentDetails = $order['payment']->notes
@@ -102,11 +109,11 @@ class CustomerPaymentController extends Controller
             'methodReady' => $methodReady,
             'paymentDetails' => is_array($paymentDetails) ? $paymentDetails : [],
             'paymentMethods' => $paymentMethods,
-            'virtualAccountNumber' => $bankCode
+            'virtualAccountNumber' => $sandboxEnabled && $bankCode
                 ? DemoPaymentMethods::virtualAccountNumber((string) $tenant->getTenantKey(), $invoice, $bankCode)
                 : null,
-            'sandboxEnabled' => (bool) config('services.qris.sandbox_enabled'),
-            'qrisSvg' => $order['active'] && config('services.qris.sandbox_enabled')
+            'sandboxEnabled' => $sandboxEnabled,
+            'qrisSvg' => $order['active'] && $sandboxEnabled
                 ? $renderer->svg((string) $order['attempt']->qris_payload)
                 : null,
         ]);
@@ -118,9 +125,9 @@ class CustomerPaymentController extends Controller
             'payment_method' => ['required', Rule::in(array_keys(self::CUSTOMER_PAYMENT_METHODS))],
         ]);
         $method = $validated['payment_method'];
-        if ($method === 'qris' && ! config('services.qris.sandbox_enabled')) {
+        if ($method !== 'cash' && ! config('services.qris.sandbox_enabled')) {
             throw ValidationException::withMessages([
-                'payment_method' => 'Pembayaran QRIS belum dikonfigurasi untuk lingkungan ini.',
+                'payment_method' => 'Pembayaran digital belum tersedia karena penyedia pembayaran belum dikonfigurasi.',
             ]);
         }
 
@@ -152,7 +159,7 @@ class CustomerPaymentController extends Controller
                 report($exception);
 
                 return $this->paymentRedirect($tenant, $invoice)
-                    ->with('error', 'QRIS sandbox sedang mengalami gangguan. Coba buat tagihan kembali.');
+                    ->with('error', 'Metode QRIS tidak merespons. Silakan buat tagihan kembali.');
             }
         }
 
@@ -166,6 +173,9 @@ class CustomerPaymentController extends Controller
             'payment_method' => ['required', Rule::in(array_keys(self::CUSTOMER_PAYMENT_METHODS))],
         ]);
         $method = $validated['payment_method'];
+        if ($method !== 'cash' && ! config('services.qris.sandbox_enabled')) {
+            abort(404);
+        }
         $tenant = $this->activeTenant($id);
 
         $paymentCompleted = $tenant->run(function () use ($request, $invoice, $method, $paymentService): bool {
@@ -255,7 +265,7 @@ class CustomerPaymentController extends Controller
 
         return $this->paymentRedirect($tenant, $invoice)
             ->with('success', $paymentCompleted
-                ? 'Pembayaran demo berhasil. Bukti lunas tersedia di bawah.'
+                ? 'Pembayaran berhasil dikonfirmasi. Bukti pelunasan tersedia di bawah.'
                 : 'Pesanan dicatat untuk pembayaran tunai di toko. Status tetap menunggu sampai kasir menerima pembayaran.');
     }
 
@@ -299,9 +309,7 @@ class CustomerPaymentController extends Controller
                                 if ($email !== null) {
                                     $contactQuery->whereRaw("LOWER({$alias}.email) = ?", [$email]);
                                 } elseif ($phoneCandidates !== []) {
-                                    $phoneDigits = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE({$alias}.phone, ' ', ''), '-', ''), '+', ''), '(', ''), ')', '')";
-                                    $placeholders = implode(', ', array_fill(0, \count($phoneCandidates), '?'));
-                                    $contactQuery->whereRaw("{$phoneDigits} IN ({$placeholders})", $phoneCandidates);
+                                    $this->wherePhoneMatches($contactQuery, $phoneCandidates, "{$alias}.phone");
                                 } else {
                                     $contactQuery->whereRaw('1 = 0');
                                 }
@@ -311,36 +319,6 @@ class CustomerPaymentController extends Controller
             });
     }
 
-    private function customerEmail(?string $email): ?string
-    {
-        if (! filter_var($email, FILTER_VALIDATE_EMAIL)
-            || str_ends_with(mb_strtolower((string) $email), '@accounts.amahay.invalid')) {
-            return null;
-        }
-
-        return mb_strtolower($email);
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function phoneCandidates(?string $phone): array
-    {
-        $digits = preg_replace('/\D+/', '', $phone ?? '');
-        if ($digits === '') {
-            return [];
-        }
-
-        $candidates = [$digits];
-        if (str_starts_with($digits, '62')) {
-            $candidates[] = '0'.substr($digits, 2);
-        } elseif (str_starts_with($digits, '0')) {
-            $candidates[] = '62'.substr($digits, 1);
-        }
-
-        return array_values(array_unique($candidates));
-    }
-
     private function assertMethodAllowedForWorkOrder(string $method, ?int $workOrderId): void
     {
         if ($workOrderId !== null && ! \in_array($method, ['qris', 'va_bca', 'cash'], true)) {
@@ -348,14 +326,6 @@ class CustomerPaymentController extends Controller
                 'payment_method' => 'Pilih QRIS, Virtual Account BCA, atau tunai di toko untuk pembayaran work order.',
             ]);
         }
-    }
-
-    private function activeTenant(string $id): Tenant
-    {
-        $tenant = Tenant::query()->with('domains')->findOrFail($id);
-        abort_unless($tenant->isActive(), 404);
-
-        return $tenant;
     }
 
     private function paymentRedirect(Tenant $tenant, string $invoice): RedirectResponse

@@ -6,6 +6,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use PDOException;
 
@@ -85,81 +86,138 @@ class TenantMetricsService
      * @return array{
      *     totalVehicles: int,
      *     completedTransactions: int,
+     *     completedPayments: int,
      *     sparePartsSold: float,
      *     revenue: float,
+     *     totalWorkOrders: int,
      *     tenantCount: int,
+     *     activeWorkshopCount: int,
+     *     activeTenantCount: int,
      *     availableTenantCount: int,
      *     unavailableTenantCount: int,
+     *     weeklyActivity: list<array{date: string, label: string, workOrders: int, completedPayments: int, activity: int}>,
      *     description: string
      * }
      */
     public function landingPageStatistics(): array
     {
-        $tenants = Tenant::query()->get();
-        $totals = [
-            'totalVehicles' => 0,
-            'completedTransactions' => 0,
-            'sparePartsSold' => 0.0,
-            'revenue' => 0.0,
-        ];
-        $availableTenantCount = 0;
-        $unavailableTenantCount = 0;
+        return Cache::remember('landing_stats', 60, function (): array {
+            $tenants = Tenant::query()->get();
+            $activeTenants = $tenants->filter(fn (Tenant $tenant): bool => $tenant->isActive());
+            $today = CarbonImmutable::today();
+            $start = $today->subDays(6)->startOfDay();
+            $end = $today->addDay()->startOfDay();
+            $weeklyActivity = collect(range(6, 0))
+                ->mapWithKeys(function (int $daysAgo) use ($today): array {
+                    $date = $today->subDays($daysAgo);
 
-        foreach ($tenants as $tenant) {
-            try {
-                tenancy()->initialize($tenant);
+                    return [$date->toDateString() => [
+                        'date' => $date->toDateString(),
+                        'label' => $date->locale('id')->translatedFormat('D'),
+                        'workOrders' => 0,
+                        'completedPayments' => 0,
+                        'activity' => 0,
+                    ]];
+                });
+            $totals = [
+                'totalVehicles' => 0,
+                'completedTransactions' => 0,
+                'completedPayments' => 0,
+                'sparePartsSold' => 0.0,
+                'revenue' => 0.0,
+                'totalWorkOrders' => 0,
+            ];
+            $availableTenantCount = 0;
+            $unavailableTenantCount = 0;
 
-                $statistics = [
-                    'totalVehicles' => DB::table('vehicles')->count(),
-                    'completedTransactions' => DB::table('sales')
+            foreach ($activeTenants as $tenant) {
+                try {
+                    tenancy()->initialize($tenant);
+
+                    $workOrdersByDay = DB::table('work_orders')
+                        ->where('created_at', '>=', $start)
+                        ->where('created_at', '<', $end)
+                        ->selectRaw('DATE(created_at) as activity_date, COUNT(*) as total')
+                        ->groupByRaw('DATE(created_at)')
+                        ->pluck('total', 'activity_date');
+                    $paymentsByDay = DB::table('payments')
                         ->where('status', 'completed')
-                        ->count(),
-                    'sparePartsSold' => (float) DB::table('sale_items')
-                        ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
-                        ->where('sales.status', 'completed')
-                        ->whereNotNull('sale_items.spare_part_id')
-                        ->sum('sale_items.quantity'),
-                    'revenue' => (float) DB::table('sales')
-                        ->where('status', 'completed')
-                        ->sum('total'),
-                ];
-            } catch (QueryException|PDOException $exception) {
-                report($exception);
-                $unavailableTenantCount++;
+                        ->whereRaw('COALESCE(paid_at, updated_at) >= ? AND COALESCE(paid_at, updated_at) < ?', [$start, $end])
+                        ->selectRaw('DATE(COALESCE(paid_at, updated_at)) as activity_date, COUNT(*) as total')
+                        ->groupByRaw('DATE(COALESCE(paid_at, updated_at))')
+                        ->pluck('total', 'activity_date');
+                    $statistics = [
+                        'totalVehicles' => DB::table('vehicles')->count(),
+                        'completedTransactions' => DB::table('sales')
+                            ->where('status', 'completed')
+                            ->count(),
+                        'completedPayments' => DB::table('payments')
+                            ->where('status', 'completed')
+                            ->count(),
+                        'totalWorkOrders' => DB::table('work_orders')->count(),
+                        'sparePartsSold' => (float) DB::table('sale_items')
+                            ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
+                            ->where('sales.status', 'completed')
+                            ->whereNotNull('sale_items.spare_part_id')
+                            ->sum('sale_items.quantity'),
+                        'revenue' => (float) DB::table('sales')
+                            ->where('status', 'completed')
+                            ->sum('total'),
+                    ];
+                } catch (QueryException|PDOException $exception) {
+                    report($exception);
+                    $unavailableTenantCount++;
 
-                continue;
-            } finally {
-                if (tenancy()->initialized) {
-                    tenancy()->end();
+                    continue;
+                } finally {
+                    if (tenancy()->initialized) {
+                        tenancy()->end();
+                    }
+                }
+
+                $availableTenantCount++;
+                $totals['completedPayments'] += (int) $statistics['completedPayments'];
+                $totals['totalWorkOrders'] += (int) $statistics['totalWorkOrders'];
+                $totals['totalVehicles'] += (int) $statistics['totalVehicles'];
+                $totals['completedTransactions'] += (int) $statistics['completedTransactions'];
+                $totals['sparePartsSold'] += $statistics['sparePartsSold'];
+                $totals['revenue'] += $statistics['revenue'];
+
+                foreach ($weeklyActivity as $date => $activity) {
+                    $workOrders = $activity['workOrders'] + (int) ($workOrdersByDay[$date] ?? 0);
+                    $completedPayments = $activity['completedPayments'] + (int) ($paymentsByDay[$date] ?? 0);
+                    $weeklyActivity[$date] = [
+                        ...$activity,
+                        'workOrders' => $workOrders,
+                        'completedPayments' => $completedPayments,
+                        'activity' => $workOrders + $completedPayments,
+                    ];
                 }
             }
 
-            $availableTenantCount++;
-            $totals['totalVehicles'] += (int) $statistics['totalVehicles'];
-            $totals['completedTransactions'] += (int) $statistics['completedTransactions'];
-            $totals['sparePartsSold'] += $statistics['sparePartsSold'];
-            $totals['revenue'] += $statistics['revenue'];
-        }
+            $tenantCount = $tenants->count();
+            $description = match (true) {
+                $tenantCount === 0 => 'Belum ada tenant terdaftar; statistik dimulai dari 0.',
+                $unavailableTenantCount > 0 => sprintf(
+                    'Data aktual mencakup %d dari %d tenant terdaftar; database %d tenant belum dapat dibaca.',
+                    $availableTenantCount,
+                    $tenantCount,
+                    $unavailableTenantCount,
+                ),
+                default => sprintf('Akumulasi dari %d tenant terdaftar.', $tenantCount),
+            };
 
-        $tenantCount = $tenants->count();
-        $description = match (true) {
-            $tenantCount === 0 => 'Belum ada tenant terdaftar; statistik dimulai dari 0.',
-            $unavailableTenantCount > 0 => sprintf(
-                'Data aktual mencakup %d dari %d tenant terdaftar; database %d tenant belum dapat dibaca.',
-                $availableTenantCount,
-                $tenantCount,
-                $unavailableTenantCount,
-            ),
-            default => sprintf('Akumulasi dari %d tenant terdaftar.', $tenantCount),
-        };
-
-        return [
-            ...$totals,
-            'tenantCount' => $tenantCount,
-            'availableTenantCount' => $availableTenantCount,
-            'unavailableTenantCount' => $unavailableTenantCount,
-            'description' => $description,
-        ];
+            return [
+                ...$totals,
+                'tenantCount' => $tenantCount,
+                'activeWorkshopCount' => $activeTenants->count(),
+                'activeTenantCount' => $activeTenants->count(),
+                'weeklyActivity' => $weeklyActivity->values()->all(),
+                'availableTenantCount' => $availableTenantCount,
+                'unavailableTenantCount' => $unavailableTenantCount,
+                'description' => $description,
+            ];
+        });
     }
 
     public function packageDistribution(TenantPackageCatalog $packageCatalog): array

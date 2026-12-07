@@ -63,7 +63,8 @@ class OwnerPaymentController extends Controller
                 ? $renderer->svg((string) $data['attempt']->qris_payload)
                 : null,
             'paymentMethods' => DemoPaymentMethods::LABELS,
-            'virtualAccountNumber' => str_starts_with($data['payment']->payment_method, 'va_')
+            'virtualAccountNumber' => config('services.qris.sandbox_enabled')
+                && str_starts_with($data['payment']->payment_method, 'va_')
                 ? DemoPaymentMethods::virtualAccountNumber(
                     (string) $tenant->getTenantKey(),
                     $invoice,
@@ -88,12 +89,12 @@ class OwnerPaymentController extends Controller
 
             return redirect()
                 ->route('owner.kasir.payment.show', ['invoice' => $invoice])
-                ->with('error', 'QRIS sandbox sedang mengalami gangguan. Coba buat tagihan kembali.');
+                ->with('error', 'Metode QRIS tidak merespons. Silakan buat tagihan kembali.');
         }
 
         return redirect()
             ->route('owner.kasir.payment.show', ['invoice' => $invoice])
-            ->with('success', 'Tagihan QRIS sandbox berhasil dibuat.');
+            ->with('success', 'Tagihan QRIS berhasil dibuat.');
     }
 
     public function simulate(string $invoice, PaymentService $paymentService): RedirectResponse
@@ -116,7 +117,7 @@ class OwnerPaymentController extends Controller
 
         return redirect()
             ->route('owner.kasir.payment.show', ['invoice' => $invoice])
-            ->with('success', 'Pembayaran sandbox berhasil disimulasikan.');
+            ->with('success', 'Pembayaran berhasil dikonfirmasi.');
     }
 
     public function cancel(Request $request, string $invoice, PaymentService $paymentService): RedirectResponse

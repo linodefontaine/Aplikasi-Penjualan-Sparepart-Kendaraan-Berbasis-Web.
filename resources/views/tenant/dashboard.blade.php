@@ -5,25 +5,25 @@
 >
     <!-- 4 Kartu Metrik Utama Atas -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <div class="bg-white border border-slate-200 p-5 rounded-2xl shadow-sm space-y-2">
-            <p class="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Pendapatan Hari Ini</p>
-            <h2 class="text-2xl font-bold text-slate-900">Rp {{ number_format($revenueToday, 0, ',', '.') }}</h2>
-            <p class="text-[11px] text-slate-500 font-medium">Penjualan selesai hari ini</p>
+        <div class="bg-[#18181B] border border-[#3F3F46] p-6 rounded-2xl text-[#FAFAFA] shadow-sm space-y-2">
+            <p class="text-[10px] uppercase font-bold text-[#A1A1AA] tracking-wider">Pendapatan Hari Ini</p>
+            <h2 class="text-2xl font-bold text-[#FAFAFA]">Rp {{ number_format($revenueToday, 0, ',', '.') }}</h2>
+            <p class="text-[11px] text-[#A1A1AA] font-medium">Penjualan selesai hari ini</p>
         </div>
-        <div class="bg-white border border-slate-200 p-5 rounded-2xl shadow-sm space-y-2">
-            <p class="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Total Unit Servis</p>
-            <h2 class="text-2xl font-bold text-slate-900">{{ $workOrdersToday }} Unit</h2>
-            <p class="text-[11px] text-amber-700 font-medium">🔧 {{ $activeWorkOrdersCount }} Antrean Aktif</p>
+        <div class="bg-[#18181B] border border-[#3F3F46] p-6 rounded-2xl text-[#FAFAFA] shadow-sm space-y-2">
+            <p class="text-[10px] uppercase font-bold text-[#A1A1AA] tracking-wider">Total Unit Servis</p>
+            <h2 class="text-2xl font-bold text-[#FAFAFA]">{{ $workOrdersToday }} Unit</h2>
+            <p class="text-[11px] text-[#DC2626] font-medium">🔧 {{ $activeWorkOrdersCount }} Antrean Aktif</p>
         </div>
-        <div class="bg-white border border-slate-200 p-5 rounded-2xl shadow-sm space-y-2">
-            <p class="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Pengingat Terkirim</p>
-            <h2 class="text-2xl font-bold text-slate-900">{{ $remindersSentToday }}</h2>
-            <p class="text-[11px] text-amber-700 font-medium">{{ $pendingRemindersCount }} Perlu Tindakan</p>
+        <div class="bg-[#18181B] border border-[#3F3F46] p-6 rounded-2xl text-[#FAFAFA] shadow-sm space-y-2">
+            <p class="text-[10px] uppercase font-bold text-[#A1A1AA] tracking-wider">Pengingat Terkirim</p>
+            <h2 class="text-2xl font-bold text-[#FAFAFA]">{{ $remindersSentToday }}</h2>
+            <p class="text-[11px] text-[#DC2626] font-medium">{{ $pendingRemindersCount }} Perlu Tindakan</p>
         </div>
-        <div class="bg-white border border-slate-200 p-5 rounded-2xl shadow-sm space-y-2">
-            <p class="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Stok Sparepart Kritis</p>
-            <h2 class="text-2xl font-bold text-red-700">{{ $criticalParts->count() }} Item</h2>
-            <p class="text-[11px] text-red-700 font-medium">🚨 Di bawah stok minimum</p>
+        <div class="bg-[#18181B] border border-[#3F3F46] p-6 rounded-2xl text-[#FAFAFA] shadow-sm space-y-2">
+            <p class="text-[10px] uppercase font-bold text-[#A1A1AA] tracking-wider">Stok Sparepart Kritis</p>
+            <h2 class="text-2xl font-bold text-[#DC2626]">{{ $criticalParts->count() }} Item</h2>
+            <p class="text-[11px] text-[#DC2626] font-medium">🚨 Di bawah stok minimum</p>
         </div>
     </div>
 
@@ -75,18 +75,19 @@
                         <div class="flex justify-between items-start gap-3">
                             <div>
                                 <p class="font-bold text-slate-900">{{ $reminder->customer_name ?? 'Pelanggan' }}{{ $reminder->vehicle_brand ? ' ('.$reminder->vehicle_brand.' '.$reminder->vehicle_model.')' : '' }}</p>
-                                <p class="text-[10px] text-slate-500">Jatuh tempo: {{ \Illuminate\Support\Carbon::parse($reminder->due_date)->translatedFormat('d M Y') }}</p>
+                                <p class="text-[10px] text-slate-500">{{ $reminder->service_type ?: 'Servis berkala' }} · Jatuh tempo: {{ \Illuminate\Support\Carbon::parse($reminder->next_service_date ?? $reminder->due_date)->translatedFormat('d M Y') }}</p>
                                 @if ($reminder->message)
                                     <p class="mt-1 text-[10px] text-slate-500">{{ $reminder->message }}</p>
                                 @endif
                             </div>
-                            <span class="text-[9px] bg-amber-50 text-amber-700 px-2 py-0.5 rounded font-semibold">Tertunda</span>
+                            <span class="rounded bg-red-100 px-2 py-0.5 text-[9px] font-semibold text-red-800">{{ $reminder->status === 'overdue' ? 'Terlewat' : 'H-7' }}</span>
                         </div>
                     </div>
                 @empty
                     <p class="py-4 text-center text-xs text-slate-500">Belum ada pengingat servis yang perlu ditindaklanjuti.</p>
                 @endforelse
             </div>
+            <a href="{{ route('owner.pengingat') }}" class="inline-flex text-xs font-semibold text-blue-700 hover:underline">Kelola semua pengingat</a>
         </div>
     </div>
 

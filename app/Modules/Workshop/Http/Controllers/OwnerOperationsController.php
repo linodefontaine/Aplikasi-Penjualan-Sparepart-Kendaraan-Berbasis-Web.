@@ -5,14 +5,18 @@ namespace App\Modules\Workshop\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
 use App\Modules\Platform\Services\TenantPackageCatalog;
+use App\Modules\Platform\Services\TenantProfileSynchronizer;
 use App\Modules\Workshop\Payments\DemoPaymentMethods;
 use App\Modules\Workshop\Payments\Exceptions\GatewayUnavailableException;
 use App\Modules\Workshop\Payments\PaymentService;
+use App\Modules\Workshop\Services\ServiceReminderService;
+use App\Modules\Workshop\Services\WorkOrderInvoiceService;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -20,6 +24,94 @@ use Illuminate\View\View;
 
 class OwnerOperationsController extends Controller
 {
+    private const PAYMENT_OPTIONS = [
+        'cash' => 'Tunai saat ambil',
+        'bank_transfer' => 'Transfer bank',
+        'qris' => 'QRIS manual',
+        'e_wallet' => 'E-wallet',
+    ];
+
+    private const FULFILLMENT_OPTIONS = [
+        'pickup' => 'Ambil di bengkel',
+        'delivery' => 'Diantar bengkel',
+        'shipping' => 'Dikirim paket',
+    ];
+
+    public function settings(): View
+    {
+        $tenant = $this->currentTenant();
+
+        return view('tenant.settings', [
+            'tenant' => $tenant,
+            'paymentOptions' => self::PAYMENT_OPTIONS,
+            'fulfillmentOptions' => self::FULFILLMENT_OPTIONS,
+            'paymentMethods' => $tenant->getAttribute('payment_methods') ?? [],
+            'fulfillmentModes' => $tenant->getAttribute('fulfillment_modes') ?? ['pickup'],
+            'fulfillmentFees' => $tenant->getAttribute('fulfillment_fees') ?? [],
+            'bannerUrl' => $tenant->getAttribute('banner_path')
+                ? Storage::disk('public')->url($tenant->getAttribute('banner_path'))
+                : null,
+        ]);
+    }
+
+    public function updateSettings(Request $request, TenantProfileSynchronizer $profileSynchronizer): RedirectResponse
+    {
+        $validated = $request->validate([
+            'address' => ['required', 'string', 'max:2000'],
+            'city' => ['nullable', 'string', 'max:120'],
+            'payment_methods' => ['required', 'array', 'min:1', 'max:4'],
+            'payment_methods.*' => ['required', Rule::in(array_keys(self::PAYMENT_OPTIONS)), 'distinct'],
+            'payment_instructions' => ['required', 'array'],
+            'payment_instructions.cash' => ['nullable', 'string', 'max:500'],
+            'payment_instructions.bank_transfer' => ['nullable', 'string', 'max:500'],
+            'payment_instructions.qris' => ['nullable', 'string', 'max:500'],
+            'payment_instructions.e_wallet' => ['nullable', 'string', 'max:500'],
+            'fulfillment_modes' => ['required', 'array', 'min:1', 'max:3'],
+            'fulfillment_modes.*' => ['required', Rule::in(array_keys(self::FULFILLMENT_OPTIONS)), 'distinct'],
+            'fulfillment_fees.delivery' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
+            'fulfillment_fees.shipping' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
+            'banner' => ['nullable', 'image', 'max:2048'],
+        ]);
+
+        $paymentMethods = [];
+        foreach ($validated['payment_methods'] as $key) {
+            $instructions = trim((string) ($validated['payment_instructions'][$key] ?? ''));
+            if ($instructions === '') {
+                throw ValidationException::withMessages([
+                    "payment_instructions.{$key}" => 'Petunjuk pembayaran wajib diisi untuk metode yang dipilih.',
+                ]);
+            }
+
+            $paymentMethods[] = [
+                'key' => $key,
+                'label' => self::PAYMENT_OPTIONS[$key],
+                'instructions' => $instructions,
+            ];
+        }
+
+        $tenant = $this->currentTenant();
+        $tenant->setAttribute('address', trim($validated['address']));
+        if (array_key_exists('city', $validated)) {
+            $tenant->setAttribute('city', trim((string) $validated['city']));
+        }
+        $tenant->setAttribute('payment_methods', $paymentMethods);
+        $tenant->setAttribute('fulfillment_modes', array_values($validated['fulfillment_modes']));
+        $tenant->setAttribute('fulfillment_fees', [
+            'pickup' => 0,
+            'delivery' => (float) ($validated['fulfillment_fees']['delivery'] ?? 0),
+            'shipping' => (float) ($validated['fulfillment_fees']['shipping'] ?? 0),
+        ]);
+        $previousBannerPath = $tenant->getAttribute('banner_path');
+        if ($request->hasFile('banner')) {
+            $tenant->setAttribute('banner_path', $this->storePublicImage($request, 'banner', 'bengkels'));
+        }
+        $tenant->save();
+        $profileSynchronizer->sync($tenant, $request->user());
+        $this->deleteReplacedImage($previousBannerPath, $tenant->getAttribute('banner_path'));
+
+        return redirect()->route('owner.settings')->with('success', 'Alamat dan pengaturan pesanan berhasil disimpan.');
+    }
+
     public function queue(): View
     {
         $tenant = $this->currentTenant();
@@ -94,6 +186,31 @@ class OwnerOperationsController extends Controller
                 ->whereIn('sale_id', $pendingOrders->pluck('id'))
                 ->get(['sale_id', 'item_name', 'quantity', 'subtotal'])
                 ->groupBy('sale_id');
+            $pendingInvoices = DB::table('sales')
+                ->join('payments', 'payments.sale_id', '=', 'sales.id')
+                ->leftJoin('customers', 'customers.id', '=', 'sales.customer_id')
+                ->leftJoin('work_orders', 'work_orders.id', '=', 'sales.work_order_id')
+                ->where('sales.status', 'pending')
+                ->where('payments.status', 'pending')
+                ->where(function (Builder $query): void {
+                    $query->whereNull('sales.fulfillment_method')
+                        ->orWhereNull('customers.central_user_id');
+                })
+                ->latest('sales.created_at')
+                ->limit(30)
+                ->get([
+                    'sales.id',
+                    'sales.invoice_number',
+                    'sales.total',
+                    'sales.created_at',
+                    'customers.name as customer_name',
+                    'work_orders.work_order_number',
+                    'payments.payment_method',
+                ]);
+            $pendingInvoiceItems = DB::table('sale_items')
+                ->whereIn('sale_id', $pendingInvoices->pluck('id'))
+                ->get(['sale_id', 'item_name', 'quantity', 'subtotal'])
+                ->groupBy('sale_id');
 
             return [
                 'parts' => DB::table('spare_parts')
@@ -110,8 +227,23 @@ class OwnerOperationsController extends Controller
                     ->orderBy('name')
                     ->limit(100)
                     ->get(['id', 'name', 'phone']),
+                'vehicles' => DB::table('vehicles')
+                    ->join('customers', 'customers.id', '=', 'vehicles.customer_id')
+                    ->orderBy('customers.name')
+                    ->limit(200)
+                    ->get([
+                        'vehicles.id',
+                        'vehicles.customer_id',
+                        'vehicles.license_plate',
+                        'vehicles.brand',
+                        'vehicles.model',
+                        'vehicles.odometer',
+                        'customers.name as customer_name',
+                    ]),
                 'pendingOrders' => $pendingOrders,
                 'pendingOrderItems' => $pendingOrderItems,
+                'pendingInvoices' => $pendingInvoices,
+                'pendingInvoiceItems' => $pendingInvoiceItems,
                 'recentSales' => DB::table('sales')
                     ->leftJoin('customers', 'customers.id', '=', 'sales.customer_id')
                     ->leftJoin('payments', 'payments.sale_id', '=', 'sales.id')
@@ -132,6 +264,7 @@ class OwnerOperationsController extends Controller
         return view('tenant.kasir', [
             'tenantName' => $tenant->getAttribute('tenant_name'),
             'checkoutIdempotencyKey' => (string) Str::uuid(),
+            'sandboxEnabled' => (bool) config('services.qris.sandbox_enabled'),
             ...$data,
         ]);
     }
@@ -141,6 +274,8 @@ class OwnerOperationsController extends Controller
         $validated = $request->validate([
             'checkout_idempotency_key' => ['required', 'uuid'],
             'customer_id' => ['nullable', 'integer'],
+            'vehicle_id' => ['nullable', 'integer'],
+            'odometer' => ['nullable', 'integer', 'min:0'],
             'payment_method' => ['required', Rule::in(['cash', 'transfer', ...DemoPaymentMethods::ONLINE_METHODS])],
             'amount_paid' => ['nullable', 'required_if:payment_method,cash,transfer', 'numeric', 'min:0'],
             'bank_code' => [
@@ -157,15 +292,17 @@ class OwnerOperationsController extends Controller
         ]);
         $paymentMethod = $validated['payment_method'];
         $isDeferredPayment = in_array($paymentMethod, DemoPaymentMethods::ONLINE_METHODS, true);
-        if ($paymentMethod === 'qris' && ! config('services.qris.sandbox_enabled')) {
+        if ($isDeferredPayment && ! config('services.qris.sandbox_enabled')) {
             throw ValidationException::withMessages([
-                'payment_method' => 'Pembayaran QRIS belum dikonfigurasi untuk lingkungan ini.',
+                'payment_method' => 'Pembayaran digital belum tersedia karena penyedia pembayaran belum dikonfigurasi.',
             ]);
         }
 
         $checkoutIdempotencyKey = $validated['checkout_idempotency_key'];
         $payloadForHash = [
             'customer_id' => $validated['customer_id'] ?? null,
+            'vehicle_id' => $validated['vehicle_id'] ?? null,
+            'odometer' => $validated['odometer'] ?? null,
             'payment_method' => $paymentMethod,
             'amount_paid' => $isDeferredPayment
                 ? null
@@ -250,6 +387,39 @@ class OwnerOperationsController extends Controller
                     if ($customerId !== null && ! DB::table('customers')->where('id', $customerId)->exists()) {
                         throw ValidationException::withMessages([
                             'customer_id' => 'Pelanggan tidak ditemukan di bengkel ini.',
+                        ]);
+                    }
+
+                    $vehicleId = $validated['vehicle_id'] ?? null;
+                    $odometer = $validated['odometer'] ?? null;
+                    if ($vehicleId !== null) {
+                        $vehicle = DB::table('vehicles')
+                            ->where('id', $vehicleId)
+                            ->where('customer_id', $customerId)
+                            ->lockForUpdate()
+                            ->first();
+                        if ($customerId === null || $vehicle === null) {
+                            throw ValidationException::withMessages([
+                                'vehicle_id' => 'Kendaraan harus terdaftar untuk pelanggan yang dipilih.',
+                            ]);
+                        }
+
+                        if ($odometer !== null && (int) $odometer < (int) $vehicle->odometer) {
+                            throw ValidationException::withMessages([
+                                'odometer' => 'Odometer tidak boleh lebih rendah dari catatan kendaraan.',
+                            ]);
+                        }
+
+                        $odometer = $odometer === null ? (int) $vehicle->odometer : (int) $odometer;
+                        if ($odometer > (int) $vehicle->odometer) {
+                            DB::table('vehicles')->where('id', $vehicleId)->update([
+                                'odometer' => $odometer,
+                                'updated_at' => now(),
+                            ]);
+                        }
+                    } elseif ($odometer !== null) {
+                        throw ValidationException::withMessages([
+                            'vehicle_id' => 'Pilih kendaraan untuk mencatat odometer servis.',
                         ]);
                     }
 
@@ -347,6 +517,8 @@ class OwnerOperationsController extends Controller
                         'checkout_idempotency_key' => $checkoutIdempotencyKey,
                         'checkout_payload_hash' => $checkoutPayloadHash,
                         'customer_id' => $customerId,
+                        'vehicle_id' => $vehicleId,
+                        'odometer' => $odometer,
                         'status' => $isDeferredPayment ? 'pending' : 'completed',
                         'subtotal' => $total,
                         'discount' => 0,
@@ -397,6 +569,8 @@ class OwnerOperationsController extends Controller
                             ]);
                         }
                     }
+
+                    app(ServiceReminderService::class)->scheduleForSale((int) $saleId);
 
                     $paymentId = DB::table('payments')->insertGetId([
                         'sale_id' => $saleId,
@@ -462,7 +636,7 @@ class OwnerOperationsController extends Controller
 
                     return redirect()
                         ->route('owner.kasir.payment.show', ['invoice' => $checkout['invoice_number']])
-                        ->with('error', 'QRIS sandbox sedang mengalami gangguan. Coba buat tagihan kembali.');
+                        ->with('error', 'Metode QRIS tidak merespons. Silakan buat tagihan kembali.');
                 }
             }
 
@@ -473,6 +647,44 @@ class OwnerOperationsController extends Controller
 
         return redirect()->route('owner.kasir')
             ->with('success', "Transaksi {$checkout['invoice_number']} berhasil dicatat.");
+    }
+
+    public function confirmMarketplacePayment(int $saleId, PaymentService $paymentService): RedirectResponse
+    {
+        $tenant = $this->currentTenant();
+
+        $tenant->run(function () use ($saleId, $paymentService): void {
+            DB::transaction(function () use ($saleId, $paymentService): void {
+                $sale = DB::table('sales')
+                    ->join('customers', 'customers.id', '=', 'sales.customer_id')
+                    ->where('sales.id', $saleId)
+                    ->where('sales.status', 'pending')
+                    ->whereNotNull('sales.fulfillment_method')
+                    ->whereNotNull('customers.central_user_id')
+                    ->select('sales.*')
+                    ->lockForUpdate()
+                    ->first();
+                abort_if($sale === null, 404);
+
+                $hasSpareParts = DB::table('sale_items')
+                    ->where('sale_id', $saleId)
+                    ->whereNotNull('spare_part_id')
+                    ->exists();
+                abort_unless($hasSpareParts, 404);
+
+                $paymentService->confirmPendingSalePayment($saleId, (int) auth()->id());
+            }, attempts: 3);
+        });
+
+        return redirect()->route('owner.kasir')->with('success', 'Pembayaran dikonfirmasi dan stok telah diperbarui.');
+    }
+
+    public function confirmPendingPayment(int $saleId, PaymentService $paymentService): RedirectResponse
+    {
+        $tenant = $this->currentTenant();
+        $tenant->run(fn () => $paymentService->confirmPendingSalePayment($saleId, (int) auth()->id()));
+
+        return redirect()->route('owner.kasir')->with('success', 'Pembayaran diterima dan transaksi telah dilunasi.');
     }
 
     public function stock(Request $request): View
@@ -493,7 +705,14 @@ class OwnerOperationsController extends Controller
                 })
                 ->latest()
                 ->paginate(20)
-                ->withQueryString();
+                ->withQueryString()
+                ->through(function (object $part): object {
+                    $part->imageUrl = $part->image_path
+                        ? Storage::disk('public')->url($part->image_path)
+                        : null;
+
+                    return $part;
+                });
 
             return [
                 'parts' => $parts,
@@ -570,26 +789,22 @@ class OwnerOperationsController extends Controller
         ]);
     }
 
-    public function reminders(): View
+    public function reminders(ServiceReminderService $serviceReminderService): View
     {
         $tenant = $this->currentTenant();
 
-        $data = $tenant->run(function (): array {
-            $today = now()->toDateString();
-            $nextWeek = now()->addDays(7)->toDateString();
+        $data = $tenant->run(function () use ($serviceReminderService): array {
+            $serviceReminderService->refreshStatuses();
 
             return [
                 'overdueCount' => DB::table('service_reminders')
-                    ->where('status', 'pending')
-                    ->whereDate('due_date', '<=', $today)
+                    ->where('status', 'overdue')
                     ->count(),
-                'upcomingCount' => DB::table('service_reminders')
-                    ->where('status', 'pending')
-                    ->whereDate('due_date', '>', $today)
-                    ->whereDate('due_date', '<=', $nextWeek)
+                'dueSoonCount' => DB::table('service_reminders')
+                    ->where('status', 'due_soon')
                     ->count(),
-                'sentCount' => DB::table('service_reminders')
-                    ->whereNotNull('sent_at')
+                'scheduledCount' => DB::table('service_reminders')
+                    ->where('status', 'upcoming')
                     ->count(),
                 'customers' => DB::table('customers')
                     ->orderBy('name')
@@ -610,9 +825,16 @@ class OwnerOperationsController extends Controller
                 'reminders' => DB::table('service_reminders')
                     ->join('customers', 'customers.id', '=', 'service_reminders.customer_id')
                     ->leftJoin('vehicles', 'vehicles.id', '=', 'service_reminders.vehicle_id')
-                    ->orderBy('service_reminders.due_date')
+                    ->where('service_reminders.status', '!=', 'completed')
+                    ->orderByRaw('COALESCE(service_reminders.next_service_date, service_reminders.due_date)')
                     ->paginate(20, [
                         'service_reminders.id',
+                        'service_reminders.service_id',
+                        'service_reminders.service_type',
+                        'service_reminders.next_service_date',
+                        'service_reminders.next_odometer_target',
+                        'service_reminders.last_odometer',
+                        'service_reminders.notes',
                         'service_reminders.due_date',
                         'service_reminders.status',
                         'service_reminders.message',
@@ -628,6 +850,7 @@ class OwnerOperationsController extends Controller
 
         return view('tenant.pengingat', [
             'tenantName' => $tenant->getAttribute('tenant_name'),
+            'tenantId' => $tenant->getTenantKey(),
             ...$data,
         ]);
     }
@@ -666,7 +889,7 @@ class OwnerOperationsController extends Controller
             if ($employeeLimit !== null && $activeEmployees->count() >= $employeeLimit) {
                 throw ValidationException::withMessages([
                     'name' => sprintf(
-                        'Paket %s membatasi maksimal %d %s aktif.',
+                        'Paket %s membatasi maksimal %d karyawan/mekanik aktif.',
                         ucfirst($packageName),
                         $employeeLimit,
                         $positionType,
@@ -692,7 +915,13 @@ class OwnerOperationsController extends Controller
             $validated = $request->validate([
                 'customer_id' => ['required', 'integer', Rule::exists('customers', 'id')],
                 'vehicle_id' => ['nullable', 'integer', Rule::exists('vehicles', 'id')],
-                'due_date' => ['required', 'date', 'after_or_equal:today'],
+                'service_type' => ['nullable', 'string', 'max:100'],
+                'last_service_date' => ['nullable', 'date'],
+                'last_odometer' => ['nullable', 'integer', 'min:0'],
+                'next_service_date' => ['nullable', 'required_without:due_date', 'date', 'after_or_equal:today'],
+                'next_odometer_target' => ['nullable', 'integer', 'min:0'],
+                'due_date' => ['nullable', 'required_without:next_service_date', 'date', 'after_or_equal:today'],
+                'notes' => ['nullable', 'string', 'max:2000'],
                 'message' => ['nullable', 'string', 'max:2000'],
             ]);
 
@@ -706,13 +935,26 @@ class OwnerOperationsController extends Controller
                 ]);
             }
 
+            $customerUserId = DB::table('customers')
+                ->where('id', $validated['customer_id'])
+                ->value('central_user_id');
+            $nextServiceDate = $validated['next_service_date'] ?? $validated['due_date'];
+            $serviceType = trim((string) ($validated['service_type'] ?? '')) ?: 'Servis Berkala';
+
             DB::table('service_reminders')->insert([
                 'customer_id' => $validated['customer_id'],
+                'user_id' => $customerUserId,
                 'vehicle_id' => $validated['vehicle_id'] ?? null,
-                'due_date' => $validated['due_date'],
+                'service_type' => $serviceType,
+                'last_service_date' => $validated['last_service_date'] ?? null,
+                'last_odometer' => $validated['last_odometer'] ?? null,
+                'next_service_date' => $nextServiceDate,
+                'next_odometer_target' => $validated['next_odometer_target'] ?? null,
+                'due_date' => $nextServiceDate,
                 'channel' => 'whatsapp',
-                'status' => 'pending',
-                'message' => $validated['message'] ?? null,
+                'status' => 'upcoming',
+                'message' => $validated['message'] ?? $validated['notes'] ?? null,
+                'notes' => $validated['notes'] ?? $validated['message'] ?? null,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
@@ -720,6 +962,23 @@ class OwnerOperationsController extends Controller
 
         return redirect()->route('owner.pengingat')
             ->with('success', 'Pengingat berhasil dijadwalkan. Pesan belum dikirim otomatis.');
+    }
+
+    public function completeReminder(int $reminderId): RedirectResponse
+    {
+        $tenant = $this->currentTenant();
+        $tenant->run(function () use ($reminderId): void {
+            $updated = DB::table('service_reminders')
+                ->where('id', $reminderId)
+                ->where('status', '!=', 'completed')
+                ->update([
+                    'status' => 'completed',
+                    'updated_at' => now(),
+                ]);
+            abort_if($updated === 0, 404);
+        });
+
+        return redirect()->route('owner.pengingat')->with('success', 'Pengingat ditandai sudah diservis.');
     }
 
     public function storePart(Request $request): RedirectResponse
@@ -736,10 +995,14 @@ class OwnerOperationsController extends Controller
             'unit' => ['required', 'string', 'max:50'],
             'minimum_stock' => ['required', 'integer', 'min:0'],
             'location' => ['nullable', 'string', 'max:255'],
+            'image' => ['nullable', 'image', 'max:2048'],
         ]));
+        $imagePath = $request->hasFile('image')
+            ? $this->storePublicImage($request, 'image', 'spareparts')
+            : null;
 
-        $tenant->run(function () use ($validated, $request): void {
-            DB::transaction(function () use ($validated, $request): void {
+        $tenant->run(function () use ($validated, $request, $imagePath): void {
+            DB::transaction(function () use ($validated, $request, $imagePath): void {
                 $stock = (int) $validated['stock'];
                 $partId = DB::table('spare_parts')->insertGetId([
                     'sku' => Str::upper(trim($validated['sku'])),
@@ -754,6 +1017,7 @@ class OwnerOperationsController extends Controller
                     'is_active' => true,
                     'created_at' => now(),
                     'updated_at' => now(),
+                    'image_path' => $imagePath,
                 ]);
 
                 if ($stock > 0) {
@@ -773,6 +1037,48 @@ class OwnerOperationsController extends Controller
         });
 
         return redirect()->route('owner.stok')->with('success', 'Sparepart berhasil ditambahkan.');
+    }
+
+    public function updatePart(Request $request, int $partId): RedirectResponse
+    {
+        $tenant = $this->currentTenant();
+        $validated = $tenant->run(fn (): array => $request->validate([
+            'sku' => ['required', 'string', 'max:255', Rule::unique('spare_parts', 'sku')->ignore($partId)],
+            'name' => ['required', 'string', 'max:255'],
+            'purchase_price' => ['nullable', 'numeric', 'min:0'],
+            'price' => ['required', 'numeric', 'min:0'],
+            'category' => ['nullable', 'string', 'max:255'],
+            'unit' => ['required', 'string', 'max:50'],
+            'minimum_stock' => ['required', 'integer', 'min:0'],
+            'location' => ['nullable', 'string', 'max:255'],
+            'image' => ['nullable', 'image', 'max:2048'],
+        ]));
+        $imagePath = $request->hasFile('image')
+            ? $this->storePublicImage($request, 'image', 'spareparts')
+            : null;
+        $previousImagePath = $tenant->run(function () use ($partId, $validated, $imagePath): ?string {
+            return DB::transaction(function () use ($partId, $validated, $imagePath): ?string {
+                $part = DB::table('spare_parts')->where('id', $partId)->lockForUpdate()->first();
+                abort_if($part === null, 404);
+                DB::table('spare_parts')->where('id', $partId)->update([
+                    'sku' => Str::upper(trim($validated['sku'])),
+                    'name' => trim($validated['name']),
+                    'purchase_price' => $validated['purchase_price'] ?? 0,
+                    'price' => $validated['price'],
+                    'category' => $validated['category'] ?? null,
+                    'unit' => $validated['unit'],
+                    'minimum_stock' => $validated['minimum_stock'],
+                    'location' => $validated['location'] ?? null,
+                    'image_path' => $imagePath ?? $part->image_path,
+                    'updated_at' => now(),
+                ]);
+
+                return $imagePath === null ? null : $part->image_path;
+            });
+        });
+        $this->deleteReplacedImage($previousImagePath, $imagePath);
+
+        return redirect()->route('owner.stok')->with('success', 'Data sparepart berhasil diperbarui.');
     }
 
     public function adjustPartStock(Request $request, int $partId): RedirectResponse
@@ -817,15 +1123,19 @@ class OwnerOperationsController extends Controller
         return redirect()->route('owner.stok')->with('success', 'Stok sparepart berhasil diperbarui.');
     }
 
-    public function updateWorkOrderStatus(Request $request, int $workOrderId): RedirectResponse
+    public function updateWorkOrderStatus(
+        Request $request,
+        int $workOrderId,
+        ServiceReminderService $serviceReminderService,
+    ): RedirectResponse
     {
         $validated = $request->validate([
             'status' => ['required', Rule::in(['in_progress', 'completed'])],
         ]);
         $tenant = $this->currentTenant();
 
-        $tenant->run(function () use ($validated, $workOrderId): void {
-            DB::transaction(function () use ($validated, $workOrderId): void {
+        $tenant->run(function () use ($validated, $workOrderId, $serviceReminderService): void {
+            DB::transaction(function () use ($validated, $workOrderId, $serviceReminderService): void {
                 $workOrder = DB::table('work_orders')
                     ->where('id', $workOrderId)
                     ->lockForUpdate()
@@ -851,6 +1161,11 @@ class OwnerOperationsController extends Controller
                     'status' => $validated['status'],
                     ...$timestamps,
                 ]);
+
+                if ($validated['status'] === 'completed') {
+                    $serviceReminderService->scheduleForWorkOrder($workOrderId);
+                    app(WorkOrderInvoiceService::class)->createPendingInvoice($workOrderId);
+                }
             });
         });
 
@@ -860,5 +1175,22 @@ class OwnerOperationsController extends Controller
     private function currentTenant(): Tenant
     {
         return Tenant::query()->findOrFail(auth()->user()->tenant_id);
+    }
+
+    private function storePublicImage(Request $request, string $field, string $directory): string
+    {
+        $path = $request->file($field)?->store($directory, 'public');
+        if (! is_string($path)) {
+            throw new \RuntimeException('Foto gagal disimpan ke penyimpanan publik.');
+        }
+
+        return $path;
+    }
+
+    private function deleteReplacedImage(?string $previousPath, ?string $currentPath): void
+    {
+        if ($previousPath !== null && $previousPath !== $currentPath) {
+            Storage::disk('public')->delete($previousPath);
+        }
     }
 }

@@ -13,7 +13,7 @@
                     <summary class="list-none cursor-pointer bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium px-4 py-2 rounded-xl shadow-sm transition">
                         + Tambah Barang Baru
                     </summary>
-                    <form method="POST" action="{{ route('owner.stok.store') }}" class="absolute right-0 z-30 mt-2 grid w-80 max-w-[90vw] gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
+                    <form method="POST" action="{{ route('owner.stok.store') }}" enctype="multipart/form-data" class="absolute right-0 z-30 mt-2 grid w-80 max-w-[90vw] gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
                         @csrf
                         <h2 class="text-xs font-bold text-slate-900">Tambah sparepart</h2>
                         <input name="sku" value="{{ old('sku') }}" required maxlength="255" placeholder="Kode SKU" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none">
@@ -33,6 +33,10 @@
                         <div>
                             <input name="location" value="{{ old('location') }}" maxlength="255" placeholder="Lokasi rak" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none">
                         </div>
+                        <label class="grid gap-1 text-[10px] text-slate-600">
+                            <span>Foto produk (maksimal 2 MB)</span>
+                            <input type="file" name="image" accept="image/*" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900">
+                        </label>
                         <button type="submit" class="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition">Simpan sparepart</button>
                     </form>
                 </details>
@@ -81,6 +85,7 @@
                 <thead class="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200">
                     <tr>
                         <th class="px-4 py-3 rounded-l-lg">No. SKU</th>
+                        <th class="px-4 py-3">Foto</th>
                         <th class="px-4 py-3">Nama Suku Cadang</th>
                         <th class="px-4 py-3">Kategori</th>
                         <th class="px-4 py-3">Rak / Lokasi</th>
@@ -99,6 +104,9 @@
                         @endphp
                         <tr class="hover:bg-slate-50 transition">
                             <td class="px-4 py-3 font-mono font-bold text-blue-700">{{ $part->sku }}</td>
+                            <td class="px-4 py-3">
+                                <img src="{{ $part->imageUrl ?: asset('images/automotive-fallback.svg') }}" alt="Foto {{ $part->name }}" class="h-12 w-12 rounded-lg {{ $part->imageUrl ? 'object-cover' : 'bg-zinc-100 object-contain p-2' }}">
+                            </td>
                             <td class="px-4 py-3 font-bold text-slate-900">{{ $part->name }}</td>
                             <td class="px-4 py-3 text-slate-500">{{ $part->category ?: '-' }}</td>
                             <td class="px-4 py-3">{{ $part->location ?: '-' }}</td>
@@ -112,7 +120,33 @@
                             </td>
                             <td class="px-4 py-3 text-center">
                                 @if (auth()->user()->role === 'Owner')
-                                    <details class="inline-block text-left">
+                                    <details class="relative inline-block text-left">
+                                        <summary class="cursor-pointer rounded-lg border border-slate-200 px-3 py-1.5 text-[10px] text-slate-600 hover:bg-slate-50">Edit barang</summary>
+                                        <form method="POST" action="{{ route('owner.stok.update', $part->id) }}" enctype="multipart/form-data" class="absolute right-8 z-20 mt-2 grid w-72 gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
+                                            @csrf
+                                            @method('PUT')
+                                            <input name="sku" value="{{ $part->sku }}" required maxlength="255" placeholder="Kode SKU" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none">
+                                            <input name="name" value="{{ $part->name }}" required maxlength="255" placeholder="Nama sparepart" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none">
+                                            <div class="grid grid-cols-2 gap-2">
+                                                <input name="purchase_price" type="number" value="{{ $part->purchase_price }}" min="0" step="0.01" placeholder="Harga beli" class="min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none">
+                                                <input name="price" type="number" value="{{ $part->price }}" min="0" step="0.01" required placeholder="Harga jual" class="min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none">
+                                            </div>
+                                            <div class="grid grid-cols-2 gap-2">
+                                                <input name="category" value="{{ $part->category }}" maxlength="255" placeholder="Kategori" class="min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none">
+                                                <input name="unit" value="{{ $part->unit }}" maxlength="50" required placeholder="Satuan" class="min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none">
+                                            </div>
+                                            <div class="grid grid-cols-2 gap-2">
+                                                <input name="minimum_stock" type="number" value="{{ $part->minimum_stock }}" min="0" required placeholder="Batas minimum" class="min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none">
+                                                <input name="location" value="{{ $part->location }}" maxlength="255" placeholder="Lokasi rak" class="min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none">
+                                            </div>
+                                            <label class="grid gap-1 text-[10px] text-slate-600">
+                                                <span>Ganti foto (maksimal 2 MB)</span>
+                                                <input type="file" name="image" accept="image/*" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900">
+                                            </label>
+                                            <button type="submit" class="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition">Simpan data</button>
+                                        </form>
+                                    </details>
+                                    <details class="relative inline-block text-left">
                                         <summary class="cursor-pointer rounded-lg border border-slate-200 px-3 py-1.5 text-[10px] text-slate-600 hover:bg-slate-50">Atur stok</summary>
                                         <form method="POST" action="{{ route('owner.stok.adjust', $part->id) }}" class="absolute right-8 z-20 mt-2 grid w-64 gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
                                             @csrf
@@ -130,7 +164,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9" class="px-4 py-8 text-center text-slate-500">
+                            <td colspan="10" class="px-4 py-8 text-center text-slate-500">
                                 {{ $search !== '' ? 'Sparepart tidak ditemukan.' : 'Belum ada data sparepart di bengkel ini.' }}
                             </td>
                         </tr>

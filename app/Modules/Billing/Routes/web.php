@@ -10,6 +10,9 @@ Route::middleware(['auth', 'role:Owner'])->prefix('tenant')->name('tenant.')->gr
     Route::post('/checkout/{invoice}/simulasi', [SubscriptionBillingController::class, 'simulate'])
         ->where('invoice', '[A-Za-z0-9-]+')
         ->name('checkout.simulate');
+    Route::post('/checkout/{invoice}/konfirmasi', [SubscriptionBillingController::class, 'simulate'])
+        ->where('invoice', '[A-Za-z0-9-]+')
+        ->name('checkout.confirm');
 });
 
 Route::middleware(['auth', 'role:Pelanggan,Owner'])->prefix('tenant')->name('tenant.')->group(function () {
@@ -17,4 +20,6 @@ Route::middleware(['auth', 'role:Pelanggan,Owner'])->prefix('tenant')->name('ten
         ->name('payment.show');
     Route::post('/payment/{tenant}/simulasi', [SubscriptionBillingController::class, 'simulateRegistrationPayment'])
         ->name('payment.simulate');
+    Route::post('/payment/{tenant}/konfirmasi', [SubscriptionBillingController::class, 'simulateRegistrationPayment'])
+        ->name('payment.confirm');
 });

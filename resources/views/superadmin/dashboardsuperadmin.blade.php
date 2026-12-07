@@ -41,9 +41,13 @@
                             <p class="text-[10px] text-slate-500">
                                 Bergabung: {{ $tenant->created_at?->format('d M Y') ?? '—' }}
                             </p>
+                            <p class="mt-1 text-[10px] text-slate-500">
+                                {{ $tenant->getAttribute('address') }}{{ $tenant->getAttribute('city') ? ', '.$tenant->getAttribute('city') : '' }}
+                            </p>
                         </td>
                         <td class="px-6 py-4">
-                            <p class="text-slate-900">{{ $tenant->owner?->name ?? 'Pemilik belum tersedia' }}</p>
+                            <p class="text-slate-900">{{ $tenant->owner?->name ?? $tenant->getAttribute('owner_name') ?? 'Pemilik belum tersedia' }}</p>
+                            <p class="text-[10px] text-slate-500">{{ $tenant->owner?->email ?? $tenant->getAttribute('owner_email') }}</p>
                             <p class="text-[10px] text-slate-500">{{ $tenant->owner?->phone ?? $tenant->getAttribute('phone') ?? 'Kontak belum tersedia' }}</p>
                         </td>
                         <td class="px-6 py-4 font-medium text-slate-900">
@@ -57,6 +61,7 @@
                             <details class="min-w-52">
                                 <summary class="cursor-pointer text-xs font-medium text-emerald-700 hover:text-emerald-800">Kelola tenant</summary>
                                 <div class="mt-3 space-y-3">
+                                    <a href="{{ route('superadmin.tenant.edit', $tenant) }}" class="block rounded-lg border border-slate-200 px-3 py-2 text-center text-xs font-semibold text-slate-700 hover:bg-slate-50">Edit Biodata Bengkel</a>
                                     <form action="{{ route('superadmin.tenant.status', $tenant) }}" method="POST" class="space-y-2">
                                         @csrf
                                         @method('PATCH')
@@ -112,16 +117,23 @@
                         <p class="mt-1 text-[10px] text-slate-500">
                             Bergabung: {{ $tenant->created_at?->format('d M Y') ?? '—' }}
                         </p>
+                        <p class="mt-1 break-words text-[10px] text-slate-500">
+                            {{ $tenant->getAttribute('address') }}{{ $tenant->getAttribute('city') ? ', '.$tenant->getAttribute('city') : '' }}
+                        </p>
                     </div>
                     <span class="shrink-0 rounded-full border px-2.5 py-1 text-[10px] font-bold {{ $statusClass }}">{{ $statusLabel }}</span>
                 </div>
                 <dl class="mt-4 grid grid-cols-1 gap-3 text-xs">
                     <div>
                         <dt class="text-slate-500">Pemilik</dt>
-                        <dd class="mt-1 text-slate-900">{{ $tenant->owner?->name ?? 'Belum tersedia' }}</dd>
+                        <dd class="mt-1 text-slate-900">{{ $tenant->owner?->name ?? $tenant->getAttribute('owner_name') ?? 'Belum tersedia' }}</dd>
                     </div>
                     <div>
-                        <dt class="text-slate-500">Kontak</dt>
+                        <dt class="text-slate-500">Email Owner</dt>
+                        <dd class="mt-1 break-all text-slate-900">{{ $tenant->owner?->email ?? $tenant->getAttribute('owner_email') ?? 'Belum tersedia' }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-slate-500">Telepon / WhatsApp</dt>
                         <dd class="mt-1 break-all text-slate-900">{{ $tenant->owner?->phone ?? $tenant->getAttribute('phone') ?? 'Belum tersedia' }}</dd>
                     </div>
                     <div>
@@ -136,6 +148,7 @@
                 <details class="mt-5 border-t border-slate-200 pt-4">
                     <summary class="cursor-pointer text-xs font-medium text-emerald-700">Tindakan moderator</summary>
                     <div class="mt-3 space-y-3">
+                        <a href="{{ route('superadmin.tenant.edit', $tenant) }}" class="block rounded-lg border border-slate-200 px-3 py-2 text-center text-xs font-semibold text-slate-700 hover:bg-slate-50">Edit Biodata Bengkel</a>
                         <form action="{{ route('superadmin.tenant.status', $tenant) }}" method="POST" class="space-y-2">
                             @csrf
                             @method('PATCH')

@@ -7,6 +7,7 @@
     <title>{{ $tenant->getAttribute('tenant_name') }} - AMAHAY</title>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{{ asset('css/bold-garage.css') }}">
 </head>
 
 <body class="bg-slate-50 text-slate-900 min-h-screen font-sans flex flex-col justify-between">
@@ -17,7 +18,7 @@
             class="border-b border-slate-200 bg-slate-50 backdrop-blur sticky top-0 z-50 flex items-center justify-between gap-2 px-4 py-3 sm:px-6 sm:py-4">
             <div class="flex min-w-0 items-center gap-2 sm:gap-4">
                 <a href="{{ auth()->check() ? route('user.menu') : route('public.bengkel') }}"
-                    class="text-xs bg-white border border-slate-200 px-3 py-1.5 rounded-lg text-slate-500 hover:text-slate-900 transition">
+                    class="text-xs bg-[#27272A] border border-[#3F3F46] px-3 py-1.5 rounded-lg text-zinc-300 hover:!text-white transition">
                     ← Kembali ke Pencarian
                 </a>
                 <span class="text-sm font-bold text-slate-900 hidden md:inline">Detail Bengkel & Booking</span>
@@ -26,27 +27,27 @@
             <div class="relative">
                 @auth
                 <button onclick="toggleDropdown()"
-                    class="flex max-w-[45vw] shrink-0 items-center space-x-2 bg-white border border-slate-200 px-3 py-1.5 rounded-full text-xs cursor-pointer hover:border-slate-200 transition focus:outline-none">
-                    <div class="w-6 h-6 bg-amber-600 rounded-full flex items-center justify-center font-bold text-white">
+                    class="flex max-w-[45vw] shrink-0 items-center gap-2 rounded-full border border-[#3F3F46] bg-[#27272A] px-3 py-1.5 text-sm !text-white cursor-pointer transition hover:bg-[#3F3F46] hover:!text-white focus:outline-none">
+                    <div class="w-6 h-6 bg-[#DC2626] rounded-full flex items-center justify-center font-bold text-white">
                         {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</div>
-                    <span class="max-w-[25vw] truncate text-slate-900 font-medium">{{ auth()->user()->name }}</span>
-                    <svg class="w-3 h-3 text-slate-500" fill="none" stroke="currentColor" stroke-width="2"
+                    <span class="max-w-[25vw] truncate text-sm font-medium !text-white">{{ auth()->user()->name }}</span>
+                    <svg class="w-3 h-3 text-[#A1A1AA]" fill="none" stroke="currentColor" stroke-width="2"
                         viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"></path>
                     </svg>
                 </button>
 
                 <div id="profile-dropdown"
-                    class="absolute right-0 mt-2 w-48 bg-white border border-slate-200 rounded-2xl shadow-xl py-2 hidden z-50 text-xs">
+                    class="absolute right-0 mt-2 w-56 rounded-2xl border border-[#E4E4E7] bg-white py-2 text-sm text-[#18181B] shadow-lg hidden z-50">
                     <div class="px-4 py-2 border-b border-slate-200">
-                        <p class="font-bold text-slate-900">{{ auth()->user()->name }}</p>
-                        <p class="text-[10px] text-slate-500">{{ auth()->user()->phone ?: auth()->user()->email }}</p>
+                        <p class="font-bold text-[#18181B]">{{ auth()->user()->name }}</p>
+                        <p class="text-xs text-[#71717A]">{{ auth()->user()->phone ?: auth()->user()->email }}</p>
                     </div>
                     <a href="{{ route('user.profil.edit') }}"
-                        class="block px-4 py-2 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition">⚙️ Edit
+                        class="block px-4 py-2 text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#18181B] transition">⚙️ Edit
                         Profil & Motor</a>
                     <a href="{{ route('user.riwayat') }}"
-                        class="block px-4 py-2 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition">📜 Riwayat
+                        class="block px-4 py-2 text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#18181B] transition">📜 Riwayat
                         Servis Saya</a>
                     <div class="border-t border-slate-200 my-1"></div>
                     <form action="{{ route('logout') }}" method="POST">
@@ -61,7 +62,7 @@
         </header>
 
         <nav aria-label="Navigasi konsumen" class="md:hidden flex items-center gap-2 overflow-x-auto border-b border-slate-200 px-4 py-2 text-xs text-slate-500">
-            <a href="{{ auth()->check() ? route('user.menu') : route('public.bengkel') }}" class="shrink-0 rounded-lg bg-white px-3 py-2 text-amber-700">Cari Bengkel</a>
+            <a href="{{ auth()->check() ? route('user.menu') : route('public.bengkel') }}" class="shrink-0 rounded-lg bg-white px-3 py-2 !text-[#DC2626] hover:!text-[#EF4444]">Cari Bengkel</a>
             @auth
                 <a href="{{ route('user.cek.servis') }}" class="shrink-0 rounded-lg px-3 py-2 hover:bg-white hover:text-slate-900">Cek Status</a>
                 <a href="{{ route('user.promo') }}" class="shrink-0 rounded-lg px-3 py-2 hover:bg-white hover:text-slate-900">Promo</a>
@@ -74,6 +75,7 @@
 
             <!-- Header Info Bengkel -->
             <div class="bg-white border border-slate-200 rounded-2xl p-6 mb-8 shadow-sm">
+                <img src="{{ $bannerUrl ?: asset('images/automotive-fallback.svg') }}" alt="Foto {{ $tenant->getAttribute('tenant_name') }}" class="mb-5 h-40 w-full rounded-xl {{ $bannerUrl ? 'object-cover' : 'bg-zinc-100 object-contain p-4' }}">
                 <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                     <div>
                         <span class="text-[10px] bg-amber-50 text-amber-700 font-semibold px-2.5 py-1 rounded-md">Bengkel Terdaftar</span>
@@ -97,17 +99,19 @@
                             @endif
                             <p>Paket: <span class="text-slate-900">{{ ucfirst((string) $tenant->getAttribute('package')) }}</span></p>
                             @if ($tenant->getAttribute('address'))
-                                <p>Alamat: <span class="text-slate-900">{{ $tenant->getAttribute('address') }}</span></p>
+                                <p>Alamat: <span class="text-slate-900">{{ $tenant->getAttribute('address') }}{{ $tenant->getAttribute('city') ? ', '.$tenant->getAttribute('city') : '' }}</span></p>
+                            @elseif ($tenant->getAttribute('city'))
+                                <p>Kota/Kabupaten: <span class="text-slate-900">{{ $tenant->getAttribute('city') }}</span></p>
                             @endif
                         </div>
                     </div>
                     <div class="flex flex-wrap gap-2">
                         <span class="text-xs bg-green-50 text-green-700 font-semibold px-2.5 py-1 rounded">Aktif</span>
-                        <a href="#booking" class="inline-flex rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-900 transition hover:border-amber-500">
-                            Booking Servis
-                        </a>
                         <a href="#katalog" class="inline-flex rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-amber-700">
-                            Katalog Sparepart
+                            Belanja Sparepart
+                        </a>
+                        <a href="#booking" class="inline-flex rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-900 transition hover:border-amber-500">
+                            Booking Servis Bengkel
                         </a>
                         @auth
                             <a href="{{ route('user.bengkel.keranjang', ['id' => $tenant->getTenantKey()]) }}" class="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-900 transition hover:border-amber-500">
@@ -133,7 +137,7 @@
                                 <label class="flex items-center justify-between gap-3 p-4 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-amber-500 transition">
                                     <div class="flex items-center space-x-3">
                                         @auth
-                                            <input type="radio" name="service_id" value="{{ $service->id }}" form="booking-form" data-price="{{ $service->price }}" class="service-option text-amber-600 focus:ring-amber-500 bg-white border-slate-200" {{ $loop->first ? 'checked' : '' }}>
+                                            <input type="radio" name="service_id" value="{{ $service->id }}" form="booking-form" data-price="{{ $service->price }}" class="service-option text-amber-600 focus:ring-amber-500 bg-white border-slate-200" {{ (int) $selectedServiceId === (int) $service->id ? 'checked' : '' }}>
                                         @endauth
                                         <div>
                                             <p class="text-xs font-bold text-slate-900">{{ $service->name }}</p>
@@ -153,35 +157,37 @@
                     <div id="katalog" class="scroll-mt-24 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <div>
-                                <h2 class="text-sm font-bold text-slate-900">Katalog Sparepart</h2>
-                                <p class="mt-1 text-[11px] text-slate-500">Stok dari inventaris {{ $tenant->getAttribute('tenant_name') }}.</p>
+                                <h2 class="text-sm font-bold text-slate-900">Belanja Sparepart</h2>
+                                <p class="mt-1 text-[11px] text-slate-500">Belanja tanpa perlu memilih paket servis.</p>
                             </div>
                             <a href="{{ route('user.bengkel.katalog', ['id' => $tenant->getTenantKey()]) }}" class="rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-amber-700">
                                 Lihat Semua & Checkout
                             </a>
                         </div>
-                        <div class="mt-4 divide-y divide-slate-200">
+                        <div class="mt-4 grid grid-cols-2 gap-4 md:grid-cols-3">
                             @forelse ($parts as $part)
-                                <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+                                <article class="flex min-w-0 flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3">
                                     <div>
-                                        <p class="text-xs font-semibold text-slate-900">{{ $part->name }}</p>
-                                        <p class="mt-1 text-[10px] text-slate-500">{{ $part->sku }} · Tersedia {{ number_format($part->available_stock, 0, ',', '.') }}</p>
+                                        <img src="{{ $part->imageUrl ?: asset('images/automotive-fallback.svg') }}" alt="Foto {{ $part->name }}" loading="lazy" class="aspect-square w-full rounded-xl {{ $part->imageUrl ? 'object-cover' : 'bg-zinc-100 object-contain p-4' }}">
+                                        <p class="mt-3 break-words text-lg font-semibold text-slate-900">{{ $part->name }}</p>
+                                        <p class="mt-1 text-[10px] text-slate-500">{{ $part->sku }}</p>
+                                        <span class="mt-2 inline-flex rounded-lg bg-green-50 px-2 py-1 text-[10px] font-medium text-green-700">Tersedia {{ number_format($part->available_stock, 0, ',', '.') }}</span>
+                                        <p class="mt-3 text-sm font-bold text-amber-700">Rp {{ number_format($part->price, 0, ',', '.') }}</p>
                                     </div>
-                                    <div class="flex items-center gap-3">
-                                        <span class="text-xs font-semibold text-amber-700">Rp {{ number_format($part->price, 0, ',', '.') }}</span>
+                                    <div class="grid gap-2">
                                         @auth
-                                            <form method="POST" action="{{ route('user.bengkel.keranjang.add', ['id' => $tenant->getTenantKey()]) }}" class="flex gap-2">
+                                            <form method="POST" action="{{ route('user.bengkel.keranjang.add', ['id' => $tenant->getTenantKey()]) }}" class="grid gap-2">
                                                 @csrf
                                                 <input type="hidden" name="part_id" value="{{ $part->id }}">
                                                 <input type="hidden" name="quantity" value="1">
-                                                <button type="submit" name="buy_now" value="0" class="rounded-lg border border-slate-200 px-3 py-2 text-[11px] font-semibold text-slate-900 transition hover:border-amber-500 hover:text-slate-900">+ Keranjang</button>
-                                                <button type="submit" name="buy_now" value="1" class="rounded-lg bg-amber-600 px-3 py-2 text-[11px] font-semibold text-white transition hover:bg-amber-700">Beli Sekarang</button>
+                                                <button type="submit" name="buy_now" value="0" class="rounded-xl border border-[#18181B] bg-white px-5 py-2.5 text-sm font-semibold text-[#18181B] transition hover:bg-[#F4F4F5]">+ Keranjang</button>
+                                                <button type="submit" name="buy_now" value="1" class="rounded-xl bg-amber-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-amber-700">Beli Langsung</button>
                                             </form>
                                         @else
-                                            <a href="{{ route('login') }}" class="rounded-lg border border-slate-200 px-3 py-2 text-[11px] font-semibold text-slate-900 transition hover:border-amber-500 hover:text-slate-900">Masuk untuk membeli</a>
+                                            <a href="{{ route('login') }}" class="rounded-lg border border-slate-200 px-2 py-2 text-center text-[10px] font-semibold text-slate-900 transition hover:border-amber-500">Masuk untuk membeli</a>
                                         @endauth
                                     </div>
-                                </div>
+                                </article>
                             @empty
                                 <p class="py-4 text-xs text-slate-500">Belum ada sparepart yang tersedia.</p>
                             @endforelse
@@ -287,7 +293,7 @@
     <!-- Footer -->
     <footer
         class="border-t border-slate-200 py-4 px-6 text-center text-[11px] text-slate-500 flex justify-between max-w-6xl mx-auto w-full mt-12">
-        <span>© AMAHAY 2026</span>
+        <span>© AMAHAY {{ now()->year }}</span>
         <span>SaaS Manajemen Bengkel & Konsumen Portal</span>
     </footer>
     <script>

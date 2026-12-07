@@ -65,8 +65,8 @@ class QrisPaymentFlowTest extends TestCase
 
             $this->get(route('owner.kasir.payment.show', ['invoice' => $sale->invoice_number]))
                 ->assertOk()
-                ->assertSee('QRIS Sandbox')
-                ->assertSee('Simulasikan pembayaran berhasil')
+                ->assertSee('Pindai kode QRIS')
+                ->assertSee('Konfirmasi setelah pembayaran terverifikasi')
                 ->assertSee('<svg', false);
             $this->get(route('owner.kasir.payment.status', ['invoice' => $sale->invoice_number]))
                 ->assertOk()
@@ -121,7 +121,7 @@ class QrisPaymentFlowTest extends TestCase
             $this->get(route('owner.kasir.payment.show', ['invoice' => $sale->invoice_number]))
                 ->assertOk()
                 ->assertSee('Virtual Account BRI')
-                ->assertSee('Simulasikan pembayaran berhasil')
+                ->assertSee('Konfirmasi setelah pembayaran terverifikasi')
                 ->assertSee('virtual-account-number');
 
             $this->post(route('owner.kasir.payment.simulate', ['invoice' => $sale->invoice_number]))
@@ -369,7 +369,7 @@ class QrisPaymentFlowTest extends TestCase
             $this->actingAs($cashier)
                 ->get(route('owner.kasir'))
                 ->assertOk()
-                ->assertSee('QRIS Demo')
+                ->assertSee('QRIS')
                 ->assertSee('BCA')
                 ->assertSee('Mandiri');
 
@@ -422,11 +422,18 @@ class QrisPaymentFlowTest extends TestCase
         $registrationResponse = $this->post(route('tenant.store'), [
             'tenant_name' => 'Bengkel QRIS '.$suffix,
             'subdomain' => 'bengkel-qris-'.$suffix,
+            'owner_name' => 'Pemilik QRIS '.$suffix,
+            'owner_email' => 'qrisowner'.$suffix.'@example.test',
+            'owner_password' => 'password123',
+            'owner_password_confirmation' => 'password123',
+            'phone' => $phone,
+            'address' => 'Jalan QRIS No. 1',
+            'city' => 'Jakarta',
             'package' => 'starter',
         ]);
-        $subscriptionInvoice = basename((string) parse_url($registrationResponse->headers->get('Location'), PHP_URL_PATH));
-        $registrationResponse->assertRedirect(route('tenant.checkout.show', ['invoice' => $subscriptionInvoice]));
-        $this->post(route('tenant.checkout.simulate', ['invoice' => $subscriptionInvoice]), [
+        $tenantId = basename((string) parse_url($registrationResponse->headers->get('Location'), PHP_URL_PATH));
+        $registrationResponse->assertRedirect(route('tenant.payment.show', ['tenant' => $tenantId]));
+        $this->post(route('tenant.payment.simulate', ['tenant' => $tenantId]), [
             'payment_method' => 'qris',
         ])->assertRedirect(route('owner.home'));
 

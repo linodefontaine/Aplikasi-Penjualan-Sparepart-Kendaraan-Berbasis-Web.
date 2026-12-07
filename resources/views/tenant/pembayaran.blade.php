@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Checkout Pembayaran - AMAHAY</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{{ asset('css/bold-garage.css') }}">
     <style>
         @media print {
             body { background: white !important; color: black !important; }
@@ -67,7 +68,7 @@
 
             @if ($sandboxEnabled)
                 <p class="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-700">
-                    QRIS Sandbox untuk pengujian. Tagihan ini tidak terhubung ke merchant atau rekening sungguhan dan tidak menerima uang.
+                    Pastikan pembayaran telah diterima melalui kanal resmi sebelum mencatat pelunasan.
                 </p>
             @endif
 
@@ -84,21 +85,21 @@
                 <p class="mt-6 rounded-xl bg-slate-50 p-4 text-center text-sm text-slate-600">Transaksi ini telah dibatalkan.</p>
             @elseif ($active && $qrisSvg)
                 <div class="mt-6 grid gap-6 sm:grid-cols-[1fr_1.2fr] sm:items-center">
-                    <div class="mx-auto rounded-2xl bg-white p-3" aria-label="Kode QRIS sandbox">
+                    <div class="mx-auto rounded-2xl bg-white p-3" aria-label="Kode QRIS">
                         {!! $qrisSvg !!}
                     </div>
                     <div class="space-y-3">
-                        <p class="text-xs font-semibold text-slate-900">Pindai kode QRIS Sandbox</p>
-                        <p class="text-[11px] leading-relaxed text-slate-500">Kode ini hanya untuk simulasi lokal dan mungkin tidak dapat diproses oleh aplikasi bank.</p>
+                        <p class="text-xs font-semibold text-slate-900">Pindai kode QRIS</p>
+                        <p class="text-[11px] leading-relaxed text-slate-500">Pastikan pembayaran QRIS diterima melalui kanal resmi sebelum mencatat pelunasan.</p>
                         <p class="text-[10px] text-slate-500">Referensi: <span class="font-mono text-slate-600">{{ $attempt->payment_reference }}</span></p>
                         <p class="text-xs text-slate-500">Berlaku sampai <span id="qris-countdown" data-expires-at="{{ $expiresAtIso }}" class="font-semibold text-amber-700">--:--</span></p>
                     </div>
                 </div>
 
                 @if ($sandboxEnabled)
-                    <form method="POST" action="{{ route('owner.kasir.payment.simulate', ['invoice' => $sale->invoice_number]) }}" class="mt-6">
+                    <form method="POST" action="{{ route('owner.kasir.payment.confirm', ['invoice' => $sale->invoice_number]) }}" class="mt-6">
                         @csrf
-                        <button type="submit" class="w-full rounded-xl bg-blue-600 px-4 py-3 text-xs font-bold text-white hover:bg-blue-700">Simulasikan pembayaran berhasil</button>
+                        <button type="submit" class="w-full rounded-xl bg-blue-600 px-4 py-3 text-xs font-bold text-white hover:bg-blue-700">Konfirmasi setelah pembayaran terverifikasi</button>
                     </form>
                 @endif
             @elseif (str_starts_with($payment->payment_method, 'va_') && $virtualAccountNumber)
@@ -108,28 +109,34 @@
                         <p id="virtual-account-number" class="font-mono text-lg font-bold tracking-wider text-slate-900">{{ $virtualAccountNumber }}</p>
                         <button type="button" onclick="copyVirtualAccount()" class="rounded-lg border border-slate-300 px-3 py-2 text-[10px] font-semibold text-amber-700 hover:border-amber-500">Salin</button>
                     </div>
-                    <p class="mt-3 text-[10px] leading-relaxed text-slate-500">Nomor VA demo tidak terhubung ke rekening sungguhan.</p>
+                    <p class="mt-3 text-[10px] leading-relaxed text-slate-500">Pastikan transfer melalui Virtual Account berhasil dan diterima sebelum mencatat pelunasan.</p>
                 </div>
                 @if ($payment->status === 'pending')
-                    <form method="POST" action="{{ route('owner.kasir.payment.simulate', ['invoice' => $sale->invoice_number]) }}" class="mt-6">
+                    <form method="POST" action="{{ route('owner.kasir.payment.confirm', ['invoice' => $sale->invoice_number]) }}" class="mt-6">
                         @csrf
-                        <button type="submit" class="w-full rounded-xl bg-blue-600 px-4 py-3 text-xs font-bold text-white hover:bg-blue-700">Simulasikan pembayaran berhasil</button>
+                        <button type="submit" class="w-full rounded-xl bg-blue-600 px-4 py-3 text-xs font-bold text-white hover:bg-blue-700">Konfirmasi setelah pembayaran terverifikasi</button>
                     </form>
                 @endif
+            @elseif (str_starts_with($payment->payment_method, 'va_') && $payment->status === 'pending')
+                <p class="mt-6 rounded-xl bg-amber-50 p-4 text-center text-xs text-amber-700">Virtual Account belum tersedia karena penyedia pembayaran belum dikonfigurasi. Gunakan pelunasan langsung di kasir setelah pembayaran diterima.</p>
             @elseif ($payment->payment_method === 'ewallet' && $payment->status === 'pending')
                 <div class="mt-6 rounded-xl border border-slate-200 bg-white p-4">
-                    <p class="text-xs font-semibold text-slate-900">E-wallet demo</p>
-                    <p class="mt-2 text-[11px] text-slate-500">Tidak ada akun atau saldo sungguhan yang diakses.</p>
+                    <p class="text-xs font-semibold text-slate-900">E-wallet</p>
+                    <p class="mt-2 text-[11px] text-slate-500">Verifikasi transaksi melalui aplikasi penyedia pembayaran sebelum mencatat pelunasan.</p>
                 </div>
-                <form method="POST" action="{{ route('owner.kasir.payment.simulate', ['invoice' => $sale->invoice_number]) }}" class="mt-6">
-                    @csrf
-                    <button type="submit" class="w-full rounded-xl bg-blue-600 px-4 py-3 text-xs font-bold text-white hover:bg-blue-700">Simulasikan pembayaran berhasil</button>
-                </form>
+                @if ($sandboxEnabled)
+                    <form method="POST" action="{{ route('owner.kasir.payment.confirm', ['invoice' => $sale->invoice_number]) }}" class="mt-6">
+                        @csrf
+                        <button type="submit" class="w-full rounded-xl bg-blue-600 px-4 py-3 text-xs font-bold text-white hover:bg-blue-700">Konfirmasi setelah pembayaran terverifikasi</button>
+                    </form>
+                @else
+                    <p class="mt-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-700">E-wallet belum tersedia karena penyedia pembayaran belum dikonfigurasi.</p>
+                @endif
             @else
                 @if ($expired)
                     <p class="mt-6 rounded-xl bg-amber-50 p-4 text-center text-xs text-amber-700">Tagihan sebelumnya kedaluwarsa. Buat QRIS baru untuk melanjutkan.</p>
                 @elseif ($attempt && $attempt->status === 'failed')
-                    <p class="mt-6 rounded-xl bg-red-50 p-4 text-center text-xs text-red-700">Gateway sandbox tidak merespons. Anda dapat mencoba kembali.</p>
+                    <p class="mt-6 rounded-xl bg-red-50 p-4 text-center text-xs text-red-700">Metode pembayaran tidak merespons. Silakan coba kembali atau pilih metode lain.</p>
                 @endif
 
                 @if ($payment->payment_method === 'qris' && $sandboxEnabled && $payment->status === 'pending')
@@ -140,7 +147,7 @@
                         </button>
                     </form>
                 @else
-                    <p class="mt-6 rounded-xl bg-slate-50 p-4 text-center text-xs text-slate-600">Gateway QRIS belum dikonfigurasi untuk lingkungan ini.</p>
+                    <p class="mt-6 rounded-xl bg-slate-50 p-4 text-center text-xs text-slate-600">Metode pembayaran QRIS belum tersedia. Silakan pilih metode lain atau hubungi administrator.</p>
                 @endif
             @endif
 

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" role="img" aria-labelledby="title description">
+  <title id="title">Ilustrasi bengkel dan suku cadang</title>
+  <desc id="description">Ilustrasi kendaraan, roda gigi, dan peralatan bengkel dengan latar bersih.</desc>
+  <defs>
+    <linearGradient id="background" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#f8fafc"/>
+      <stop offset="1" stop-color="#e2e8f0"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" x2="1">
+      <stop offset="0" stop-color="#d97706"/>
+      <stop offset="1" stop-color="#f59e0b"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="600" rx="36" fill="url(#background)"/>
+  <circle cx="950" cy="170" r="115" fill="#fff" opacity=".8"/>
+  <path d="M715 360h325l-28-96c-8-27-31-46-59-50l-100-14c-23-3-43 5-59 23l-63 72z" fill="#334155"/>
+  <path d="m786 291 45-52c7-8 17-12 28-10l78 11 31 51z" fill="#cbd5e1"/>
+  <path d="M745 319h265l14 46H719z" fill="url(#accent)"/>
+  <circle cx="790" cy="375" r="39" fill="#0f172a"/>
+  <circle cx="790" cy="375" r="18" fill="#cbd5e1"/>
+  <circle cx="975" cy="375" r="39" fill="#0f172a"/>
+  <circle cx="975" cy="375" r="18" fill="#cbd5e1"/>
+  <path d="M245 187a90 90 0 0 1 124 0l-34 34a43 43 0 0 0-56 0z" fill="#d97706"/>
+  <path d="m302 247 34 34-84 84-34-34z" fill="#475569"/>
+  <path d="M405 421h230" stroke="#cbd5e1" stroke-linecap="round" stroke-width="14"/>
+  <path d="M248 421h75" stroke="#d97706" stroke-linecap="round" stroke-width="14"/>
+  <text x="88" y="505" fill="#334155" font-family="Arial, sans-serif" font-size="32" font-weight="700">AMAHAY · BENGKEL &amp; SPAREPART</text>
+</svg>

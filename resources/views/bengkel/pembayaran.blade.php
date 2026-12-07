@@ -5,12 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Pembayaran {{ $order['sale']->invoice_number }} - AMAHAY</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{{ asset('css/bold-garage.css') }}">
     <style>
         @media print {
             body { background: white !important; color: black !important; }
             .no-print { display: none !important; }
             .receipt { border: 0 !important; box-shadow: none !important; color: black !important; }
         }
+        .qris-code svg { width: 100%; height: 100%; }
     </style>
 </head>
 <body class="min-h-screen bg-slate-50 font-sans text-slate-900">
@@ -26,11 +28,11 @@
             <div class="flex items-center gap-3">
                 <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-600 font-bold text-white">A</div>
                 <div>
-                    <p class="text-[10px] uppercase tracking-widest text-amber-700">Pembayaran aman · mode demo</p>
+                    <p class="text-[10px] uppercase tracking-widest text-amber-700">Konfirmasi Pembayaran</p>
                     <h1 class="text-sm font-bold text-slate-900">Checkout Pembayaran</h1>
                 </div>
             </div>
-            <a href="{{ route('user.bengkel.katalog', ['id' => $tenant->getTenantKey()]) }}" class="rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-600 transition hover:border-amber-500 hover:text-slate-900">Kembali ke Katalog</a>
+            <a href="{{ route('user.bengkel.katalog', ['id' => $tenant->getTenantKey()]) }}" class="rounded-lg border border-[#3F3F46] bg-[#27272A] px-3 py-2 text-xs text-zinc-300 transition hover:border-[#52525B] hover:!text-white">Kembali ke Katalog</a>
         </div>
     </header>
 
@@ -135,7 +137,10 @@
         @if ($canPay)
             <section class="no-print h-fit rounded-2xl border border-amber-500/20 bg-white p-5 shadow-sm sm:p-6">
                 <h2 class="text-sm font-bold text-slate-900">Pilih metode pembayaran</h2>
-                <p class="mt-1 text-[11px] text-slate-500">Simulasi presentasi—tidak ada uang sungguhan yang diproses.</p>
+                <p class="mt-1 text-[11px] text-slate-500">Pilih metode pembayaran dan ikuti petunjuk pada tagihan.</p>
+                @unless ($sandboxEnabled)
+                    <p class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-700">Pembayaran digital belum tersedia karena penyedia pembayaran belum dikonfigurasi. Untuk sementara, pilih Bayar di Toko.</p>
+                @endunless
 
                 <div class="mt-4 grid grid-cols-2 gap-2">
                     @foreach ($paymentMethods as $method => $label)
@@ -151,31 +156,34 @@
 
                 @if ($selectedMethod === 'qris')
                     @if (! $sandboxEnabled)
-                        <p class="mt-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-700">QRIS sandbox belum dikonfigurasi untuk lingkungan ini.</p>
+                        <p class="mt-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-700">Metode QRIS belum tersedia untuk tagihan ini. Silakan pilih metode pembayaran lain atau hubungi bengkel.</p>
                     @elseif ($order['active'] && $qrisSvg)
-                        <div class="mt-5 grid gap-4 sm:grid-cols-[160px_1fr] sm:items-center">
-                            <div class="mx-auto rounded-xl bg-white p-2" aria-label="Kode QRIS demo">{!! $qrisSvg !!}</div>
-                            <div class="space-y-2">
-                                <p class="text-xs font-semibold text-slate-900">Pindai QRIS dinamis demo</p>
-                                <p class="text-xs font-semibold text-amber-700">Nominal: Rp {{ number_format($order['payment']->amount, 0, ',', '.') }}</p>
-                                <p class="text-[10px] leading-relaxed text-slate-500">QR ini hanya simulasi lokal dan tidak menerima pembayaran sungguhan.</p>
-                                <p class="text-[10px] text-slate-500">Referensi: <span class="font-mono text-slate-900">{{ $order['attempt']->payment_reference }}</span></p>
-                                <p class="text-[10px] text-slate-500">Berlaku sampai {{ \Illuminate\Support\Carbon::parse($order['attempt']->expires_at)->timezone('Asia/Jakarta')->format('d M Y H:i').' WIB' }}</p>
+                        <div class="mt-5 flex flex-col items-center gap-4 text-center">
+                            <div class="qris-code w-44 h-44 mx-auto rounded-xl border border-zinc-200 p-2 bg-white" aria-label="Kode QRIS">{!! $qrisSvg !!}</div>
+                            <div class="w-full space-y-2">
+                                <p class="text-sm font-semibold leading-relaxed text-slate-900">Pindai kode QRIS menggunakan aplikasi e-wallet atau mobile banking Anda, lalu klik Konfirmasi Pembayaran.</p>
+                                <p class="text-base font-bold text-amber-700">Nominal: Rp {{ number_format($order['payment']->amount, 0, ',', '.') }}</p>
+                                <p class="text-xs text-slate-500">Referensi: <span class="font-mono text-slate-900">{{ $order['attempt']->payment_reference }}</span></p>
+                                <p class="text-xs text-slate-500">Berlaku sampai {{ \Illuminate\Support\Carbon::parse($order['attempt']->expires_at)->timezone('Asia/Jakarta')->format('d M Y H:i').' WIB' }}</p>
                             </div>
                         </div>
-                        <form method="POST" action="{{ route('user.bengkel.pembayaran.simulasi', ['id' => $tenant->getTenantKey(), 'invoice' => $order['sale']->invoice_number]) }}" class="mt-5">
+                        <form method="POST" action="{{ route('user.bengkel.pembayaran.confirm', ['id' => $tenant->getTenantKey(), 'invoice' => $order['sale']->invoice_number]) }}" class="mt-5">
                             @csrf
                             <input type="hidden" name="payment_method" value="qris">
-                            <button type="submit" class="w-full rounded-xl bg-amber-600 px-4 py-3 text-xs font-bold text-white transition hover:bg-amber-700">Konfirmasi &amp; Selesaikan Pembayaran</button>
+                            <button type="submit" class="w-full rounded-xl bg-amber-600 px-4 py-3 text-xs font-bold text-white transition hover:bg-amber-700">Konfirmasi Pembayaran</button>
                         </form>
                     @else
-                        <p class="mt-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-700">{{ $order['expired'] ? 'QRIS sebelumnya kedaluwarsa. Buat tagihan baru.' : 'Buat QRIS demo untuk menampilkan kode pembayaran.' }}</p>
+                        <p class="mt-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-700">{{ $order['expired'] ? 'QRIS sebelumnya kedaluwarsa. Buat tagihan baru.' : 'Tampilkan kode QRIS untuk melihat instruksi pembayaran.' }}</p>
                         <form method="POST" action="{{ route('user.bengkel.pembayaran.metode', ['id' => $tenant->getTenantKey(), 'invoice' => $order['sale']->invoice_number]) }}" class="mt-4">
                             @csrf
                             <input type="hidden" name="payment_method" value="qris">
                             <button type="submit" class="w-full rounded-xl bg-amber-600 px-4 py-3 text-xs font-bold text-white hover:bg-amber-700">{{ $order['expired'] ? 'Buat QRIS baru' : 'Tampilkan kode QRIS' }}</button>
                         </form>
                     @endif
+                @elseif (! $sandboxEnabled && $selectedMethod !== 'cash')
+                    <p class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-700">
+                        Pembayaran digital belum tersedia karena penyedia pembayaran belum dikonfigurasi. Pilih Bayar di Toko atau hubungi bengkel.
+                    </p>
                 @elseif ($selectedMethod && str_starts_with($selectedMethod, 'va_') && $virtualAccountNumber)
                     <div class="mt-5 rounded-xl border border-slate-200 bg-white p-4">
                         <p class="text-[10px] uppercase tracking-wider text-slate-500">{{ $paymentMethods[$selectedMethod] }}</p>
@@ -183,25 +191,25 @@
                             <p id="virtual-account-number" class="font-mono text-lg font-bold tracking-wider text-slate-900">{{ $virtualAccountNumber }}</p>
                             <button type="button" onclick="copyVirtualAccount()" class="rounded-lg border border-slate-300 px-3 py-2 text-[10px] font-semibold text-amber-700 hover:border-amber-500">Salin</button>
                         </div>
-                        <p class="mt-3 text-[10px] leading-relaxed text-slate-500">Nomor VA ini dibuat untuk simulasi. Gunakan menu Virtual Account di aplikasi bank hanya pada presentasi demo.</p>
+                        <p class="mt-3 text-xs leading-relaxed text-slate-500">Selesaikan pembayaran menggunakan nomor Virtual Account di atas, lalu konfirmasikan pembayaran.</p>
                     </div>
                     @if ($methodReady)
-                        <form method="POST" action="{{ route('user.bengkel.pembayaran.simulasi', ['id' => $tenant->getTenantKey(), 'invoice' => $order['sale']->invoice_number]) }}" class="mt-5">
+                        <form method="POST" action="{{ route('user.bengkel.pembayaran.confirm', ['id' => $tenant->getTenantKey(), 'invoice' => $order['sale']->invoice_number]) }}" class="mt-5">
                             @csrf
                             <input type="hidden" name="payment_method" value="{{ $selectedMethod }}">
-                            <button type="submit" class="w-full rounded-xl bg-amber-600 px-4 py-3 text-xs font-bold text-white hover:bg-amber-700">Konfirmasi &amp; Selesaikan Pembayaran</button>
+                            <button type="submit" class="w-full rounded-xl bg-amber-600 px-4 py-3 text-xs font-bold text-white hover:bg-amber-700">Konfirmasi Pembayaran</button>
                         </form>
                     @endif
                 @elseif ($selectedMethod === 'ewallet')
                     <div class="mt-5 rounded-xl border border-slate-200 bg-white p-4">
-                        <p class="text-xs font-semibold text-slate-900">E-wallet demo</p>
-                        <p class="mt-2 text-[11px] leading-relaxed text-slate-500">Lanjutkan simulasi pembayaran menggunakan e-wallet. Tidak ada akun atau saldo sungguhan yang diakses.</p>
+                        <p class="text-xs font-semibold text-slate-900">E-wallet</p>
+                        <p class="mt-2 text-xs leading-relaxed text-slate-500">Selesaikan pembayaran pada aplikasi penyedia layanan, lalu konfirmasikan pembayaran.</p>
                     </div>
                     @if ($methodReady)
-                        <form method="POST" action="{{ route('user.bengkel.pembayaran.simulasi', ['id' => $tenant->getTenantKey(), 'invoice' => $order['sale']->invoice_number]) }}" class="mt-5">
+                        <form method="POST" action="{{ route('user.bengkel.pembayaran.confirm', ['id' => $tenant->getTenantKey(), 'invoice' => $order['sale']->invoice_number]) }}" class="mt-5">
                             @csrf
                             <input type="hidden" name="payment_method" value="ewallet">
-                            <button type="submit" class="w-full rounded-xl bg-amber-600 px-4 py-3 text-xs font-bold text-white hover:bg-amber-700">Konfirmasi &amp; Selesaikan Pembayaran</button>
+                            <button type="submit" class="w-full rounded-xl bg-amber-600 px-4 py-3 text-xs font-bold text-white hover:bg-amber-700">Konfirmasi Pembayaran</button>
                         </form>
                     @endif
                 @elseif ($selectedMethod === 'cash')
@@ -210,10 +218,10 @@
                         <p class="mt-2 text-[11px] leading-relaxed text-slate-500">Konfirmasi ini mencatat pesanan sebagai menunggu pembayaran. Tagihan baru berstatus lunas setelah kasir bengkel menerima uang tunai.</p>
                     </div>
                     @if ($methodReady)
-                        <form method="POST" action="{{ route('user.bengkel.pembayaran.simulasi', ['id' => $tenant->getTenantKey(), 'invoice' => $order['sale']->invoice_number]) }}" class="mt-5">
+                        <form method="POST" action="{{ route('user.bengkel.pembayaran.confirm', ['id' => $tenant->getTenantKey(), 'invoice' => $order['sale']->invoice_number]) }}" class="mt-5">
                             @csrf
                             <input type="hidden" name="payment_method" value="cash">
-                            <button type="submit" class="w-full rounded-xl bg-amber-600 px-4 py-3 text-xs font-bold text-white hover:bg-amber-700">Konfirmasi &amp; Selesaikan Pembayaran</button>
+                            <button type="submit" class="w-full rounded-xl bg-amber-600 px-4 py-3 text-xs font-bold text-white hover:bg-amber-700">Konfirmasi Pembayaran</button>
                         </form>
                     @endif
                 @else
@@ -221,7 +229,7 @@
                 @endif
 
                 @if (! $methodReady && $selectedMethod !== 'qris')
-                    <p class="mt-4 text-[10px] text-amber-700">Pilih metode pembayaran di atas untuk menyimpan pilihan sebelum simulasi.</p>
+                    <p class="mt-4 text-[10px] text-amber-700">Pilih metode pembayaran di atas untuk menyimpan pilihan.</p>
                 @endif
             </section>
         @endif

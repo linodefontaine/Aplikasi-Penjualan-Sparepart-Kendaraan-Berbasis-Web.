@@ -3,11 +3,12 @@
 namespace App\Modules\Customer\Http\Controllers;
 
 use App\Http\Controllers\Controller;
-use App\Models\Tenant;
+use App\Modules\Customer\Support\InteractsWithCustomerTenancy;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -15,21 +16,14 @@ use Illuminate\View\View;
 
 class CustomerBookingController extends Controller
 {
+    use InteractsWithCustomerTenancy;
+
     public function show(Request $request, string $id): View
     {
-        $tenant = Tenant::query()->with(['domains', 'owner'])->findOrFail($id);
-        abort_unless($tenant->isActive(), 404);
+        $tenant = $this->activeTenant($id, ['domains', 'owner']);
 
         $data = $tenant->run(function (): array {
-            $reservedParts = DB::table('sale_items')
-                ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
-                ->join('customers', 'customers.id', '=', 'sales.customer_id')
-                ->where('sales.status', 'pending')
-                ->whereNotNull('sales.fulfillment_method')
-                ->whereNotNull('customers.central_user_id')
-                ->select('sale_items.spare_part_id')
-                ->selectRaw('SUM(sale_items.quantity) as reserved_quantity')
-                ->groupBy('sale_items.spare_part_id');
+            $reservedParts = $this->reservedPartsSubquery();
 
             return [
                 'services' => DB::table('service_catalog')
@@ -49,9 +43,17 @@ class CustomerBookingController extends Controller
                         'spare_parts.sku',
                         'spare_parts.name',
                         'spare_parts.price',
+                        'spare_parts.image_path',
                     ])
                     ->selectRaw('(spare_parts.stock - COALESCE(reserved_parts.reserved_quantity, 0)) as available_stock')
-                    ->get(),
+                    ->get()
+                    ->map(function (object $part): object {
+                        $part->imageUrl = $part->image_path
+                            ? Storage::disk('public')->url($part->image_path)
+                            : null;
+
+                        return $part;
+                    }),
             ];
         });
 
@@ -62,11 +64,37 @@ class CustomerBookingController extends Controller
                 ->orderBy('id')
                 ->get();
         $cart = $request->session()->get('cart.tenant.'.$tenant->getTenantKey(), []);
+        $serviceType = trim((string) $request->query('service_type', ''));
+        $requestedServiceId = filter_var($request->query('service_id'), FILTER_VALIDATE_INT);
+        $selectedService = $requestedServiceId === false
+            ? null
+            : $data['services']->first(fn (object $service): bool => (int) $service->id === $requestedServiceId);
+
+        if ($selectedService === null && $serviceType !== '') {
+            $keywords = match ($serviceType) {
+                'Ganti Oli' => ['oli', 'oil'],
+                'Tune Up', 'Tune Up & Ganti Busi' => ['tune up', 'tune-up', 'busi'],
+                'Ganti Busi' => ['busi', 'spark plug'],
+                'Servis Kampas Rem' => ['kampas rem', 'brake pad'],
+                'Servis CVT' => ['cvt'],
+                'Servis Aki' => ['aki', 'accu', 'battery'],
+                default => [mb_strtolower($serviceType)],
+            };
+            $selectedService = $data['services']->first(function (object $service) use ($keywords): bool {
+                $serviceName = mb_strtolower($service->name);
+
+                return collect($keywords)->contains(fn (string $keyword): bool => str_contains($serviceName, $keyword));
+            });
+        }
 
         return view('bengkel.detail', [
             'tenant' => $tenant,
             'services' => $data['services'],
+            'selectedServiceId' => $selectedService?->id ?? $data['services']->first()?->id,
             'parts' => $data['parts'],
+            'bannerUrl' => $tenant->getAttribute('banner_path')
+                ? Storage::disk('public')->url($tenant->getAttribute('banner_path'))
+                : null,
             'vehicles' => $vehicles,
             'cartItemCount' => is_array($cart) ? array_sum(array_map('intval', $cart)) : 0,
         ]);
@@ -74,8 +102,7 @@ class CustomerBookingController extends Controller
 
     public function store(Request $request, string $id): RedirectResponse
     {
-        $tenant = Tenant::query()->findOrFail($id);
-        abort_unless($tenant->isActive(), 404);
+        $tenant = $this->activeTenant($id);
 
         $validated = $request->validate([
             'vehicle_id' => [
@@ -211,20 +238,27 @@ class CustomerBookingController extends Controller
         });
 
         $licensePlate = Str::upper($vehicleDetails['license_plate']);
-        DB::table('customer_vehicles')->updateOrInsert(
-            [
-                'user_id' => $request->user()->id,
-                'license_plate' => $licensePlate,
-            ],
-            [
-                'brand' => $vehicleDetails['brand'],
-                'model' => $vehicleDetails['model'],
-                'year' => $vehicleDetails['year'] ?? null,
-                'odometer' => $vehicleDetails['odometer'] ?? 0,
-                'updated_at' => now(),
-                'created_at' => now(),
-            ],
-        );
+        $now = now();
+        $vehicleKey = [
+            'user_id' => $request->user()->id,
+            'license_plate' => $licensePlate,
+        ];
+        $vehiclePayload = [
+            'brand' => $vehicleDetails['brand'],
+            'model' => $vehicleDetails['model'],
+            'year' => $vehicleDetails['year'] ?? null,
+            'odometer' => $vehicleDetails['odometer'] ?? 0,
+            'updated_at' => $now,
+        ];
+        if (DB::table('customer_vehicles')->where($vehicleKey)->exists()) {
+            DB::table('customer_vehicles')->where($vehicleKey)->update($vehiclePayload);
+        } else {
+            DB::table('customer_vehicles')->insert([
+                ...$vehicleKey,
+                ...$vehiclePayload,
+                'created_at' => $now,
+            ]);
+        }
 
         return redirect()->route('user.riwayat')->with('success', 'Booking berhasil dibuat. Silakan lihat antrean pada riwayat servis.');
     }

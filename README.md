@@ -31,8 +31,12 @@ Aplikasi ini terdiri dari beberapa area utama:
 - Antrean servis dan status pekerjaan.
 - Kasir/POS untuk transaksi tunai dan pembayaran non-tunai.
 - Manajemen stok sparepart dan level minimal stok.
+- Unggah foto sparepart dan banner bengkel; katalog konsumen menampilkan gambar dengan ilustrasi fallback.
+- Work Order selesai otomatis membuat invoice pending berisi jasa dan sparepart, lalu pembayaran tercatat pada POS.
 - Data pelanggan dan mekanik.
-- Reminder servis dengan periode jatuh tempo.
+- Pengingat servis otomatis setelah work order selesai atau transaksi kasir, dengan interval berdasarkan jenis servis/sparepart.
+- Statistik pengingat terjadwal, jatuh tempo H-7, dan terlewat; owner dapat mengirim tautan WhatsApp atau membuat jadwal manual.
+- Portal konsumen menampilkan pengingat dari bengkel terkait riwayat akun dan menyediakan booking dengan jenis servis terpilih.
 - Navigasi operasional yang ramah untuk layar ponsel.
 
 ### 3. Pembayaran dan QRIS sandbox
@@ -75,6 +79,7 @@ composer install
 Copy-Item .env.example .env
 php artisan key:generate
 php artisan migrate
+php artisan storage:link
 npm install
 npm run build
 php artisan serve
@@ -87,6 +92,7 @@ composer install
 cp .env.example .env
 php artisan key:generate
 php artisan migrate
+php artisan storage:link
 npm install
 npm run build
 php artisan serve
@@ -116,9 +122,9 @@ Untuk setup MySQL, gunakan konfigurasi database seperti `DB_HOST`, `DB_PORT`, `D
 
 ## Multi-tenant dan domain
 
-Project ini menggunakan struktur multi-tenant dengan database pusat dan database operasional per tenant. Saat tenant dibuat dari aplikasi, database tenant akan dipersiapkan otomatis berdasarkan konfigurasi tenancy.
+Project ini menggunakan struktur multi-tenant dengan database pusat dan database operasional per tenant. Saat tenant dibuat dari aplikasi, database tenant akan dipersiapkan otomatis berdasarkan konfigurasi tenancy. Setelah menerapkan versi yang menambah atau mengubah migrasi tenant pada instalasi yang sudah berjalan, jalankan `php artisan tenants:migrate --force` agar skema setiap database tenant diperbarui.
 
-Domain utama aplikasi adalah `https://yuma.yume.tech`. Domain tenant diatur melalui `TENANT_BASE_DOMAIN=yuma.yume.tech`, sehingga tenant akan menggunakan alamat seperti `namabengkel.yuma.yume.tech`. Jika variabel tersebut tidak diisi, aplikasi menggunakan host request saat ini. Untuk environment server, siapkan wildcard DNS dan konfigurasi reverse proxy/web server agar subdomain tenant bisa diakses.
+Domain utama aplikasi adalah `https://yumayume.id`. Domain tenant diatur melalui `TENANT_BASE_DOMAIN=yumayume.id`, sehingga tenant akan menggunakan alamat seperti `namabengkel.yumayume.id`. Jika variabel tersebut tidak diisi, aplikasi menggunakan host request saat ini. Untuk environment server, siapkan wildcard DNS dan konfigurasi reverse proxy/web server agar subdomain tenant bisa diakses.
 
 ## Struktur modular monolith
 

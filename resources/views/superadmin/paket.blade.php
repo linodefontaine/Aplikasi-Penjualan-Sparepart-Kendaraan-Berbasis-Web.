@@ -17,9 +17,9 @@
 
         <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
             @forelse ($plans as $slug => $plan)
-                <article class="relative flex flex-col justify-between rounded-2xl border {{ $plan['is_recommended'] ? 'border-2 border-emerald-600' : 'border-slate-200' }} bg-white p-6 shadow-sm">
+                <article class="relative flex flex-col justify-between rounded-2xl border {{ $plan['is_recommended'] ? 'border-2 border-[#D97706]' : 'border-slate-200' }} bg-white p-6 shadow-sm">
                     @if ($plan['is_recommended'])
-                        <span class="absolute -top-3 right-5 rounded-full bg-emerald-600 px-3 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white">Rekomendasi</span>
+                    <span class="absolute -top-3 right-5 rounded-full border border-[#D97706]/30 bg-[#D97706]/15 px-3 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#D97706]">Rekomendasi</span>
                     @endif
                     <div>
                         <div class="mb-3 flex items-center justify-between gap-2">

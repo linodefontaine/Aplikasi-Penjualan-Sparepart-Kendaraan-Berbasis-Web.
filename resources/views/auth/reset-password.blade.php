@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Password Baru - AMAHAY</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{{ asset('css/bold-garage.css') }}">
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen flex items-center justify-center font-sans px-4 py-10">
     <main class="bg-white border border-slate-200 p-8 md:p-10 rounded-3xl shadow-sm w-full max-w-md">
@@ -22,7 +23,7 @@
         </div>
 
         @if ($errors->any())
-            <div role="alert" class="mb-4 rounded-xl border border-red-800 bg-red-950/40 px-4 py-3 text-xs text-red-700">
+            <div role="alert" class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
                 {{ $errors->first() }}
             </div>
         @endif

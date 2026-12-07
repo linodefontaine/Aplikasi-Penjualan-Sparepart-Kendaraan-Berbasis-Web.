@@ -5,6 +5,7 @@ namespace App\Modules\Customer\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Modules\Customer\Support\InteractsWithCustomerTenancy;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -13,6 +14,7 @@ use Illuminate\View\View;
 
 class CustomerServiceController extends Controller
 {
+    use InteractsWithCustomerTenancy;
     public function status(Request $request): View
     {
         $validated = $request->validate([
@@ -35,8 +37,7 @@ class CustomerServiceController extends Controller
 
     public function historyDetail(Request $request, string $tenantId, string $code): View
     {
-        $tenant = Tenant::query()->with('domains')->findOrFail($tenantId);
-        abort_unless($tenant->isActive(), 404);
+        $tenant = $this->activeTenant($tenantId, ['domains']);
 
         $email = $this->customerEmail($request->user()->email);
         $phoneCandidates = $this->phoneCandidates($request->user()->phone);
@@ -157,8 +158,7 @@ class CustomerServiceController extends Controller
                     ]);
 
             $sale->can_pay = $sale->status === 'pending'
-                && $payment?->status === 'pending'
-                && (int) $sale->central_user_id === (int) $request->user()->getKey();
+                && $payment?->status === 'pending';
 
             return [
                 'tenant' => $tenant,
@@ -196,23 +196,7 @@ class CustomerServiceController extends Controller
             ->filter(fn (Tenant $tenant): bool => $tenant->isActive())
             ->flatMap(function (Tenant $tenant) use ($user, $email, $phoneCandidates, $search, $activeOnly, $includeStandaloneSales): Collection {
                 return $tenant->run(function () use ($tenant, $user, $email, $phoneCandidates, $search, $activeOnly, $includeStandaloneSales): Collection {
-                    $customerIds = DB::table('customers')
-                        ->where(function (Builder $query) use ($user, $email, $phoneCandidates): void {
-                            $query->where('central_user_id', $user->getKey())
-                                ->orWhere(function (Builder $query) use ($email, $phoneCandidates): void {
-                                    $query->whereNull('central_user_id')
-                                        ->where(function (Builder $query) use ($email, $phoneCandidates): void {
-                                            if ($email !== null) {
-                                                $query->whereRaw('LOWER(email) = ?', [$email]);
-                                            } elseif ($phoneCandidates !== []) {
-                                                $this->wherePhoneMatches($query, $phoneCandidates);
-                                            } else {
-                                                $query->whereRaw('1 = 0');
-                                            }
-                                        });
-                                });
-                        })
-                        ->pluck('id');
+                    $customerIds = $this->customerIds($user, $email, $phoneCandidates);
 
                     if ($customerIds->isEmpty()) {
                         return collect();
@@ -222,7 +206,22 @@ class CustomerServiceController extends Controller
                         ->join('customers', 'customers.id', '=', 'work_orders.customer_id')
                         ->join('vehicles', 'vehicles.id', '=', 'work_orders.vehicle_id')
                         ->leftJoin('employees', 'employees.id', '=', 'work_orders.mechanic_id')
-                        ->whereIn('work_orders.customer_id', $customerIds)
+                        ->where(function (Builder $query) use ($customerIds, $user, $email, $phoneCandidates): void {
+                            $query->whereIn('work_orders.customer_id', $customerIds)
+                                ->orWhere(function (Builder $query) use ($user): void {
+                                    $query->whereRaw('LOWER(customers.name) = ?', [mb_strtolower(trim((string) $user->name))]);
+                                });
+
+                            if ($email !== null) {
+                                $query->orWhereRaw('LOWER(customers.email) = ?', [$email]);
+                            }
+
+                            if ($phoneCandidates !== []) {
+                                $query->orWhere(function (Builder $query) use ($phoneCandidates): void {
+                                    $this->wherePhoneMatches($query, $phoneCandidates, 'customers.phone');
+                                });
+                            }
+                        })
                         ->when($activeOnly, function (Builder $query) use ($user): void {
                             $query->where(function (Builder $query) use ($user): void {
                                 $query->whereIn('work_orders.status', ['waiting', 'in_progress'])
@@ -366,8 +365,7 @@ class CustomerServiceController extends Controller
                         $sale->service_summary = $saleItems->get($sale->id, collect())->pluck('item_name')->join(', ');
                         $sale->created_at = $sale->sold_at ?? $sale->created_at;
                         $sale->can_pay = $sale->status === 'pending'
-                            && $sale->payment_status === 'pending'
-                            && (int) $sale->central_user_id === (int) $user->getKey();
+                            && $sale->payment_status === 'pending';
                         $sale->status_label = $sale->payment_status === 'completed'
                             ? 'Lunas'
                             : match ($sale->status) {
@@ -388,15 +386,6 @@ class CustomerServiceController extends Controller
             ->values();
     }
 
-    private function customerEmail(?string $email): ?string
-    {
-        if (! filter_var($email, FILTER_VALIDATE_EMAIL) || str_ends_with(mb_strtolower((string) $email), '@accounts.amahay.invalid')) {
-            return null;
-        }
-
-        return mb_strtolower($email);
-    }
-
     /**
      * @param  list<string>  $phoneCandidates
      * @return Collection<int, int>
@@ -405,52 +394,20 @@ class CustomerServiceController extends Controller
     {
         return DB::table('customers')
             ->where(function (Builder $query) use ($user, $email, $phoneCandidates): void {
-                $query->where('central_user_id', $user->getKey())
-                    ->orWhere(function (Builder $query) use ($email, $phoneCandidates): void {
-                        $query->whereNull('central_user_id')
-                            ->where(function (Builder $query) use ($email, $phoneCandidates): void {
-                                if ($email !== null) {
-                                    $query->whereRaw('LOWER(email) = ?', [$email]);
-                                } elseif ($phoneCandidates !== []) {
-                                    $this->wherePhoneMatches($query, $phoneCandidates);
-                                } else {
-                                    $query->whereRaw('1 = 0');
-                                }
-                            });
+                $query->where('central_user_id', $user->getKey());
+
+                $query->orWhereRaw('LOWER(name) = ?', [mb_strtolower(trim((string) $user->name))]);
+
+                if ($email !== null) {
+                    $query->orWhereRaw('LOWER(email) = ?', [$email]);
+                }
+
+                if ($phoneCandidates !== []) {
+                    $query->orWhere(function (Builder $query) use ($phoneCandidates): void {
+                        $this->wherePhoneMatches($query, $phoneCandidates);
                     });
+                }
             })
             ->pluck('id');
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function phoneCandidates(?string $phone): array
-    {
-        $digits = preg_replace('/\D+/', '', $phone ?? '');
-
-        if ($digits === '') {
-            return [];
-        }
-
-        $candidates = [$digits];
-        if (str_starts_with($digits, '62')) {
-            $candidates[] = '0'.substr($digits, 2);
-        } elseif (str_starts_with($digits, '0')) {
-            $candidates[] = '62'.substr($digits, 1);
-        }
-
-        return array_values(array_unique($candidates));
-    }
-
-    /**
-     * @param  list<string>  $phoneCandidates
-     */
-    private function wherePhoneMatches(Builder $query, array $phoneCandidates): void
-    {
-        $phoneDigits = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '+', ''), '(', ''), ')', '')";
-        $placeholders = implode(', ', array_fill(0, count($phoneCandidates), '?'));
-
-        $query->whereRaw("{$phoneDigits} IN ({$placeholders})", $phoneCandidates);
     }
 }

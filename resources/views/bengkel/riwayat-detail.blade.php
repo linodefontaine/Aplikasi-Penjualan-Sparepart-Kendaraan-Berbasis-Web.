@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Detail Riwayat - AMAHAY</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{{ asset('css/bold-garage.css') }}">
     <style>
         @media print {
             body { background: white !important; color: black !important; }
@@ -57,8 +58,8 @@
 
     <header class="no-print border-b border-slate-200 bg-slate-50 px-4 py-4 sm:px-6">
         <div class="mx-auto flex max-w-4xl items-center justify-between gap-4">
-            <a href="{{ route('user.riwayat') }}" class="rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-600 transition hover:border-amber-500 hover:text-slate-900">← Kembali ke Riwayat</a>
-            <a href="{{ route('user.bengkel.detail', ['id' => $tenant->getTenantKey()]) }}" class="text-right text-xs font-semibold text-amber-700 transition hover:text-amber-700">{{ $tenant->getAttribute('tenant_name') }} · Profil Bengkel</a>
+            <a href="{{ route('user.riwayat') }}" class="rounded-lg border border-[#3F3F46] bg-[#27272A] px-3 py-2 text-xs text-zinc-300 transition hover:!text-white">← Kembali ke Riwayat</a>
+            <a href="{{ route('user.bengkel.detail', ['id' => $tenant->getTenantKey()]) }}" class="text-right text-xs font-semibold !text-[#DC2626] transition hover:!text-[#EF4444]">{{ $tenant->getAttribute('tenant_name') }} · Profil Bengkel</a>
         </div>
     </header>
 
@@ -105,7 +106,12 @@
                             <h2 class="text-sm font-bold text-slate-900">Status Pembayaran</h2>
                             <p class="mt-1 text-xs font-semibold {{ $isPaid ? 'text-green-700' : 'text-amber-700' }}">{{ $paymentStatusLabel }}</p>
                             @if ($isPaid)
-                                @php($lastPaidSale = $sales->filter(fn ($sale) => $sale->payment?->status === 'completed')->sortByDesc(fn ($sale) => $sale->payment->paid_at)->first())
+                                @php
+                                    $lastPaidSale = $sales
+                                        ->filter(fn ($sale) => $sale->payment?->status === 'completed')
+                                        ->sortByDesc(fn ($sale) => $sale->payment->paid_at)
+                                        ->first();
+                                @endphp
                                 @if ($lastPaidSale?->payment)
                                     <p class="mt-1 text-[11px] text-slate-600">
                                         {{ $paymentMethodLabel($lastPaidSale->payment->payment_method) }}

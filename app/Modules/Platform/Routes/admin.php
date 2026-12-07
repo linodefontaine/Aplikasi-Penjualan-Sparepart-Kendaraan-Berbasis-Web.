@@ -19,6 +19,8 @@ Route::middleware(['auth', 'role:Super Admin'])->prefix('superadmin')->name('sup
 
     // Manajemen Tenant / Bengkel (Diarahkan ke dashboardsuperadmin)
     Route::get('/tenant', [TenantDirectoryController::class, 'adminIndex'])->name('tenant');
+    Route::get('/tenant/{tenant}/edit', [TenantModerationController::class, 'edit'])->name('tenant.edit');
+    Route::patch('/tenant/{tenant}', [TenantModerationController::class, 'update'])->name('tenant.update');
     Route::patch('/tenant/{tenant}/status', [TenantModerationController::class, 'updateStatus'])->name('tenant.status');
     Route::delete('/tenant/{tenant}', [TenantModerationController::class, 'destroy'])->name('tenant.destroy');
 

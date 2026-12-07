@@ -4,18 +4,20 @@ namespace App\Modules\Workshop\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
+use App\Modules\Workshop\Services\ServiceReminderService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class OwnerDashboardController extends Controller
 {
-    public function __invoke(): View
+    public function __invoke(ServiceReminderService $serviceReminderService): View
     {
         $tenant = Tenant::query()->findOrFail(auth()->user()->tenant_id);
         $tenantName = $tenant->getAttribute('tenant_name');
 
-        $dashboard = $tenant->run(function (): array {
+        $dashboard = $tenant->run(function () use ($serviceReminderService): array {
+            $serviceReminderService->refreshStatuses();
             $today = now()->toDateString();
             $weekStart = CarbonImmutable::today()->subDays(6);
             $weekEnd = CarbonImmutable::today();
@@ -63,8 +65,7 @@ class OwnerDashboardController extends Controller
                     ->whereDate('sent_at', $today)
                     ->count(),
                 'pendingRemindersCount' => DB::table('service_reminders')
-                    ->where('status', 'pending')
-                    ->whereDate('due_date', '<=', $today)
+                    ->whereIn('status', ['overdue', 'due_soon'])
                     ->count(),
                 'criticalParts' => DB::table('spare_parts')
                     ->where('is_active', true)
@@ -75,15 +76,17 @@ class OwnerDashboardController extends Controller
                 'pendingReminders' => DB::table('service_reminders')
                     ->leftJoin('customers', 'customers.id', '=', 'service_reminders.customer_id')
                     ->leftJoin('vehicles', 'vehicles.id', '=', 'service_reminders.vehicle_id')
-                    ->where('service_reminders.status', 'pending')
-                    ->whereDate('service_reminders.due_date', '<=', $today)
-                    ->orderBy('service_reminders.due_date')
+                    ->whereIn('service_reminders.status', ['overdue', 'due_soon'])
+                    ->orderByRaw('COALESCE(service_reminders.next_service_date, service_reminders.due_date)')
                     ->limit(3)
                     ->get([
                         'customers.name as customer_name',
                         'vehicles.brand as vehicle_brand',
                         'vehicles.model as vehicle_model',
+                        'service_reminders.service_type',
+                        'service_reminders.next_service_date',
                         'service_reminders.due_date',
+                        'service_reminders.status',
                         'service_reminders.message',
                     ]),
                 'activeWorkOrders' => DB::table('work_orders')

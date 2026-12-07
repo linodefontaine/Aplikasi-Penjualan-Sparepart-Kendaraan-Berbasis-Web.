@@ -16,22 +16,35 @@
 ])
 
 @php
+    $isSuperadminDashboard = request()->routeIs('superadmin.*');
+    $isTenantDashboard = request()->routeIs('owner.*', 'tenant.*');
+    $darkDashboard = $isSuperadminDashboard || $isTenantDashboard;
+    $theme = $isSuperadminDashboard ? 'superadmin' : ($isTenantDashboard ? 'owner' : 'default');
+
     $palette = match ($accent) {
         'emerald' => [
-            'brandBg' => 'bg-emerald-600',
-            'navActive' => 'bg-emerald-50 text-emerald-700 font-medium shadow-sm border border-emerald-200',
-            'mobileActive' => 'bg-emerald-50 text-emerald-700 font-medium border border-emerald-200',
-            'avatarBg' => 'bg-emerald-600',
-            'profileHover' => 'hover:border-emerald-400',
-            'homeHover' => 'hover:border-emerald-400 hover:text-slate-900',
+            'brandBg' => 'bg-[#D97706]',
+            'navActive' => 'bg-[#D97706]/15 text-[#D97706] font-medium shadow-sm border border-[#D97706]/30',
+            'mobileActive' => 'bg-[#D97706]/15 text-[#D97706] font-medium border border-[#D97706]/30',
+            'avatarBg' => 'bg-[#D97706]',
+            'profileHover' => 'hover:border-[#D97706]',
+            'homeHover' => 'hover:border-[#D97706] hover:text-[#FAFAFA]',
+        ],
+        'red' => [
+            'brandBg' => 'bg-[#DC2626]',
+            'navActive' => 'bg-red-50 text-[#DC2626] font-medium shadow-sm border border-red-200',
+            'mobileActive' => 'bg-red-50 text-[#DC2626] font-medium border border-red-200',
+            'avatarBg' => 'bg-[#DC2626]',
+            'profileHover' => 'hover:border-[#DC2626]',
+            'homeHover' => 'hover:border-[#DC2626] hover:text-[#18181B]',
         ],
         default => [
-            'brandBg' => 'bg-blue-600',
-            'navActive' => 'bg-blue-50 text-blue-700 font-medium shadow-sm border border-blue-200',
-            'mobileActive' => 'bg-blue-50 text-blue-700 font-medium border border-blue-200',
-            'avatarBg' => 'bg-blue-600',
-            'profileHover' => 'hover:border-blue-400',
-            'homeHover' => 'hover:border-blue-400 hover:text-slate-900',
+            'brandBg' => 'bg-[#DC2626]',
+            'navActive' => 'bg-red-50 text-[#DC2626] font-medium shadow-sm border border-red-200',
+            'mobileActive' => 'bg-red-50 text-[#DC2626] font-medium border border-red-200',
+            'avatarBg' => 'bg-[#DC2626]',
+            'profileHover' => 'hover:border-[#DC2626]',
+            'homeHover' => 'hover:border-[#DC2626] hover:text-slate-900',
         ],
     };
 
@@ -47,12 +60,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ $title }}</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{{ asset('css/bold-garage.css') }}">
     {{ $extraHead ?? '' }}
 </head>
-<body {{ $attributes->merge(['class' => 'bg-slate-50 text-slate-900 min-h-screen font-sans flex']) }}>
+<body data-theme="{{ $theme }}" {{ $attributes->merge(['class' => 'bg-slate-50 text-slate-900 min-h-screen font-sans flex']) }}>
 
     <!-- Sidebar Desktop -->
-    <aside class="w-64 shrink-0 bg-white border-r border-slate-200 shadow-sm flex-col justify-between hidden md:flex">
+    <aside class="w-64 shrink-0 {{ $darkDashboard ? 'bg-[#18181B] text-[#FAFAFA] border-r border-[#3F3F46]' : 'bg-white border-r border-slate-200' }} shadow-sm flex-col justify-between hidden md:flex">
         <div>
             <!-- Brand / Logo -->
             <div class="h-16 flex items-center px-6 border-b border-slate-200 space-x-3">
@@ -74,7 +88,7 @@
                 @foreach ($visibleNavItems as $item)
                     <a href="{{ $item['url'] }}"
                         @if ($item['active']) aria-current="page" @endif
-                        class="flex items-center space-x-3 px-4 py-2.5 rounded-xl transition {{ $item['active'] ? $palette['navActive'] : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900' }}">
+                        class="flex items-center space-x-3 px-4 py-2.5 rounded-xl transition {{ $item['active'] ? $palette['navActive'] : ($darkDashboard ? 'text-zinc-300 hover:bg-[#27272A] hover:!text-white' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900') }} {{ $darkDashboard && $item['active'] ? '!text-[#DC2626] hover:!text-[#EF4444]' : '' }}">
                         <span aria-hidden="true">{{ $item['icon'] }}</span>
                         <span>{{ $item['label'] }}</span>
                     </a>
@@ -86,11 +100,11 @@
         <div class="p-4 border-t border-slate-200 space-y-3">
             @if ($user)
                 @if ($profileUrl)
-                    <a href="{{ $profileUrl }}" class="flex items-center space-x-3 bg-slate-50 p-2.5 rounded-xl border border-slate-200 transition {{ $palette['profileHover'] }}">
+                    <a href="{{ $profileUrl }}" class="flex items-center space-x-3 p-2.5 rounded-xl border transition {{ $darkDashboard ? 'bg-[#27272A] border-[#3F3F46] hover:bg-[#3F3F46] hover:!text-white' : 'bg-slate-50 border-slate-200' }} {{ $palette['profileHover'] }}">
                         <div class="w-8 h-8 shrink-0 rounded-lg {{ $palette['avatarBg'] }} text-white font-bold flex items-center justify-center text-xs">{{ $userInitial }}</div>
                         <div class="min-w-0 text-xs">
-                            <p class="font-bold text-slate-900 truncate">{{ $user->name }}</p>
-                            <p class="text-[10px] text-slate-500 truncate">{{ $profileSubtitle ?: $user->role }}</p>
+                            <p class="font-bold {{ $darkDashboard ? '!text-white' : 'text-slate-900' }} truncate">{{ $user->name }}</p>
+                            <p class="text-[10px] {{ $darkDashboard ? 'text-zinc-400' : 'text-slate-500' }} truncate">{{ $profileSubtitle ?: $user->role }}</p>
                         </div>
                     </a>
                 @else
@@ -122,7 +136,7 @@
     <main class="flex-1 flex min-w-0 flex-col min-h-screen">
 
         <!-- Top Navbar -->
-        <header class="min-h-16 h-auto bg-white border-b border-slate-200 shadow-sm flex flex-col justify-between gap-3 px-4 py-3 lg:flex-row lg:items-center lg:px-8">
+        <header class="min-h-16 h-auto {{ $darkDashboard ? 'bg-[#18181B] text-[#FAFAFA] border-b border-[#3F3F46]' : 'bg-white border-b border-slate-200' }} shadow-sm flex flex-col justify-between gap-3 px-4 py-3 lg:flex-row lg:items-center lg:px-8">
             <div class="min-w-0">
                 <h1 class="text-xs font-bold text-slate-900 tracking-wide uppercase">{{ $headerTitle }}</h1>
                 @if ($headerSubtitle)
@@ -134,7 +148,7 @@
                 {{ $headerActions ?? '' }}
 
                 @if ($homeLink)
-                    <a href="{{ $homeLink['url'] }}" class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[10px] font-medium text-slate-600 transition sm:text-xs {{ $palette['homeHover'] }}">
+                    <a href="{{ $homeLink['url'] }}" class="inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-[10px] font-medium transition sm:text-xs {{ $darkDashboard ? 'border-[#3F3F46] bg-[#27272A] text-zinc-300 hover:bg-[#3F3F46] hover:!text-white' : 'border-slate-200 bg-white text-slate-600' }} {{ $darkDashboard ? '' : $palette['homeHover'] }}">
                         <span aria-hidden="true">←</span>
                         <span>{{ $homeLink['label'] }}</span>
                     </a>
@@ -147,20 +161,20 @@
 
                 @if ($user)
                     @if ($profileUrl)
-                        <a href="{{ $profileUrl }}" class="flex min-w-0 items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs transition {{ $palette['profileHover'] }}">
-                            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full {{ $palette['avatarBg'] }} font-bold text-white">{{ $userInitial }}</span>
+                        <a href="{{ $profileUrl }}" class="flex min-w-0 items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition {{ $darkDashboard ? 'border-[#3F3F46] bg-[#27272A] !text-white hover:bg-[#3F3F46] hover:!text-white' : 'border-slate-200 bg-slate-50 text-slate-900' }} {{ $palette['profileHover'] }}">
+                            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#DC2626] font-bold text-white">{{ $userInitial }}</span>
                             <span class="min-w-0 text-left">
-                                <span class="block truncate font-medium text-slate-900">{{ $user->name }}</span>
-                                <span class="block text-[10px] text-slate-500">{{ $profileSubtitle ?: $user->role }}</span>
+                                <span class="block truncate font-medium {{ $darkDashboard ? '!text-white' : 'text-slate-900' }}">{{ $user->name }}</span>
+                                <span class="block text-xs {{ $darkDashboard ? 'text-[#A1A1AA]' : 'text-slate-500' }}">{{ $profileSubtitle ?: $user->role }}</span>
                             </span>
                             <span class="sr-only">Ubah profil</span>
                         </a>
                     @else
-                        <div class="flex min-w-0 items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs">
-                            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full {{ $palette['avatarBg'] }} font-bold text-white">{{ $userInitial }}</span>
+                        <div class="flex min-w-0 items-center gap-2 rounded-full border px-3 py-1.5 text-sm {{ $darkDashboard ? 'border-[#3F3F46] bg-[#27272A] text-[#FAFAFA]' : 'border-slate-200 bg-slate-50 text-slate-900' }}">
+                            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#DC2626] font-bold text-white">{{ $userInitial }}</span>
                             <span class="min-w-0 text-left">
-                                <span class="block truncate font-medium text-slate-900">{{ $user->name }}</span>
-                                <span class="block text-[10px] text-slate-500">{{ $profileSubtitle ?: $user->role }}</span>
+                                <span class="block truncate font-medium {{ $darkDashboard ? 'text-[#FAFAFA]' : 'text-slate-900' }}">{{ $user->name }}</span>
+                                <span class="block text-xs {{ $darkDashboard ? 'text-[#A1A1AA]' : 'text-slate-500' }}">{{ $profileSubtitle ?: $user->role }}</span>
                             </span>
                         </div>
                     @endif
@@ -169,19 +183,19 @@
         </header>
 
         <!-- Navigasi Mobile -->
-        <nav aria-label="{{ $mobileNavLabel }}" class="md:hidden flex items-center gap-2 overflow-x-auto border-b border-slate-200 bg-white px-4 py-3 text-xs text-slate-500">
+        <nav aria-label="{{ $mobileNavLabel }}" class="md:hidden flex items-center gap-2 overflow-x-auto border-b {{ $darkDashboard ? 'border-[#3F3F46] bg-[#18181B] text-[#A1A1AA]' : 'border-slate-200 bg-white text-slate-500' }} px-4 py-3 text-xs">
             @foreach ($visibleNavItems as $item)
                 <a href="{{ $item['url'] }}"
                     @if ($item['active']) aria-current="page" @endif
-                    class="shrink-0 rounded-lg px-3 py-2 transition {{ $item['active'] ? $palette['mobileActive'] : 'hover:bg-slate-50 hover:text-slate-900' }}">
+                    class="shrink-0 rounded-lg px-3 py-2 transition {{ $item['active'] ? $palette['mobileActive'] : ($darkDashboard ? 'text-zinc-300 hover:bg-[#27272A] hover:!text-white' : 'hover:bg-slate-50 hover:text-slate-900') }} {{ $darkDashboard && $item['active'] ? '!text-[#DC2626] hover:!text-[#EF4444]' : '' }}">
                     {{ $item['mobileLabel'] ?? $item['label'] }}
                 </a>
             @endforeach
             @if ($profileUrl)
-                <a href="{{ $profileUrl }}" class="shrink-0 rounded-lg px-3 py-2 hover:bg-slate-50 hover:text-slate-900">Profil</a>
+                <a href="{{ $profileUrl }}" class="shrink-0 rounded-lg px-3 py-2 {{ $darkDashboard ? 'text-zinc-300 hover:bg-[#27272A] hover:!text-white' : 'hover:bg-slate-50 hover:text-slate-900' }}">Profil</a>
             @endif
             @if ($homeLink)
-                <a href="{{ $homeLink['url'] }}" class="shrink-0 rounded-lg px-3 py-2 hover:bg-slate-50 hover:text-slate-900">Akun Utama</a>
+                <a href="{{ $homeLink['url'] }}" class="shrink-0 rounded-lg px-3 py-2 {{ $darkDashboard ? 'text-zinc-300 hover:bg-[#27272A] hover:!text-white' : 'hover:bg-slate-50 hover:text-slate-900' }}">Akun Utama</a>
             @endif
             <form action="{{ route('logout') }}" method="POST" class="shrink-0">
                 @csrf
