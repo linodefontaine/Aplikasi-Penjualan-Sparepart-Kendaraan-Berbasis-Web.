@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Controllers\OwnerOperationsController as LegacyOwnerOperationsController;
 use App\Modules\Billing\Http\Controllers\SubscriptionBillingController;
 use App\Modules\Workshop\Http\Controllers\OwnerDashboardController;
 use App\Modules\Workshop\Http\Controllers\OwnerOperationsController;
@@ -30,10 +29,10 @@ Route::middleware(['auth', 'role:Owner,Kasir,Mekanik', 'tenant.active'])->prefix
 
     Route::get('/pengingat', [OwnerOperationsController::class, 'reminders'])->name('pengingat');
 
-    Route::get('/settings', [LegacyOwnerOperationsController::class, 'settings'])
+    Route::get('/settings', [OwnerOperationsController::class, 'settings'])
         ->middleware('role:Owner')
         ->name('settings');
-    Route::put('/settings', [LegacyOwnerOperationsController::class, 'updateSettings'])
+    Route::put('/settings', [OwnerOperationsController::class, 'updateSettings'])
         ->middleware('role:Owner')
         ->name('settings.update');
     Route::post('/stok', [OwnerOperationsController::class, 'storePart'])
@@ -42,10 +41,14 @@ Route::middleware(['auth', 'role:Owner,Kasir,Mekanik', 'tenant.active'])->prefix
     Route::post('/kasir/checkout', [OwnerOperationsController::class, 'checkout'])
         ->middleware('role:Owner,Kasir')
         ->name('kasir.checkout');
-    Route::post('/kasir/pesanan/{sale}/konfirmasi', [LegacyOwnerOperationsController::class, 'confirmMarketplacePayment'])
+    Route::post('/kasir/pesanan/{sale}/konfirmasi', [OwnerOperationsController::class, 'confirmMarketplacePayment'])
         ->middleware('role:Owner,Kasir')
         ->whereNumber('sale')
         ->name('kasir.pesanan.confirm');
+    Route::post('/kasir/tagihan/{sale}/konfirmasi', [OwnerOperationsController::class, 'confirmPendingPayment'])
+        ->middleware('role:Owner,Kasir')
+        ->whereNumber('sale')
+        ->name('kasir.pending-payment.confirm');
     Route::get('/kasir/{invoice}/pembayaran', [OwnerPaymentController::class, 'show'])
         ->middleware('role:Owner,Kasir')
         ->where('invoice', '[A-Za-z0-9-]+')
@@ -58,6 +61,10 @@ Route::middleware(['auth', 'role:Owner,Kasir,Mekanik', 'tenant.active'])->prefix
         ->middleware('role:Owner,Kasir')
         ->where('invoice', '[A-Za-z0-9-]+')
         ->name('kasir.payment.simulate');
+    Route::post('/kasir/{invoice}/qris/konfirmasi', [OwnerPaymentController::class, 'simulate'])
+        ->middleware('role:Owner,Kasir')
+        ->where('invoice', '[A-Za-z0-9-]+')
+        ->name('kasir.payment.confirm');
     Route::post('/kasir/{invoice}/qris/batal', [OwnerPaymentController::class, 'cancel'])
         ->middleware('role:Owner,Kasir')
         ->where('invoice', '[A-Za-z0-9-]+')
@@ -72,10 +79,18 @@ Route::middleware(['auth', 'role:Owner,Kasir,Mekanik', 'tenant.active'])->prefix
     Route::post('/pengingat', [OwnerOperationsController::class, 'storeReminder'])
         ->middleware('role:Owner')
         ->name('pengingat.store');
+    Route::patch('/pengingat/{reminder}/selesai', [OwnerOperationsController::class, 'completeReminder'])
+        ->middleware('role:Owner')
+        ->whereNumber('reminder')
+        ->name('pengingat.complete');
     Route::patch('/stok/{part}', [OwnerOperationsController::class, 'adjustPartStock'])
         ->middleware('role:Owner')
         ->whereNumber('part')
         ->name('stok.adjust');
+    Route::put('/stok/{part}', [OwnerOperationsController::class, 'updatePart'])
+        ->middleware('role:Owner')
+        ->whereNumber('part')
+        ->name('stok.update');
     Route::patch('/antrean/{workOrder}/status', [OwnerOperationsController::class, 'updateWorkOrderStatus'])
         ->middleware('role:Owner,Mekanik')
         ->whereNumber('workOrder')

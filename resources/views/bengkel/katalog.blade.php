@@ -5,17 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Katalog {{ $tenant->getAttribute('tenant_name') }} - AMAHAY</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{{ asset('css/bold-garage.css') }}">
 </head>
 <body class="min-h-screen bg-slate-50 font-sans text-slate-900">
     <header class="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 px-4 py-4 backdrop-blur sm:px-6">
         <div class="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div class="min-w-0">
-                <a href="{{ route('user.menu') }}" class="text-[11px] text-amber-700 hover:text-amber-700">← Kembali ke daftar bengkel</a>
+                <a href="{{ route('user.menu') }}" class="inline-flex rounded-lg border border-[#3F3F46] bg-[#27272A] px-3 py-1.5 text-xs text-zinc-300 hover:!text-white">← Kembali ke daftar bengkel</a>
                 <h1 class="mt-1 truncate text-base font-bold text-slate-900">{{ $tenant->getAttribute('tenant_name') }}</h1>
                 <p class="mt-1 text-xs text-slate-500">{{ $tenant->getAttribute('address') ?: 'Alamat belum dicantumkan' }}</p>
             </div>
             <div class="flex flex-wrap gap-2">
-                <a href="{{ route('user.bengkel.detail', ['id' => $tenant->getTenantKey()]) }}" class="inline-flex w-fit rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-600 transition hover:border-amber-500 hover:text-slate-900">Detail & Booking Servis</a>
+                <a href="{{ route('user.bengkel.detail', ['id' => $tenant->getTenantKey()]) }}" class="inline-flex w-fit rounded-lg border border-[#3F3F46] bg-[#27272A] px-3 py-2 text-xs text-zinc-300 transition hover:border-[#52525B] hover:!text-white">Detail & Booking Servis</a>
                 @auth
                     <a href="{{ route('user.bengkel.keranjang', ['id' => $tenant->getTenantKey()]) }}" class="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-amber-700">
                         Keranjang <span class="rounded-full bg-white/20 px-2 py-0.5">{{ $cartItemCount }}</span>
@@ -46,18 +47,18 @@
         @endif
 
         @if ($parts->isNotEmpty())
-            <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <section class="grid grid-cols-2 gap-5 md:grid-cols-3 lg:grid-cols-4">
                 @foreach ($parts as $part)
                     <article class="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                         <div>
                             @if ($part->imageUrl)
-                                <img src="{{ $part->imageUrl }}" alt="Foto {{ $part->name }}" loading="lazy" class="mb-4 aspect-[4/3] w-full rounded-xl border border-slate-200 bg-slate-50 object-cover">
+                                <img src="{{ $part->imageUrl }}" alt="Foto {{ $part->name }}" loading="lazy" class="mb-4 aspect-square w-full rounded-xl border border-slate-200 bg-slate-50 object-cover">
                             @else
-                                <div class="mb-4 flex aspect-[4/3] w-full items-center justify-center rounded-xl border border-dashed border-slate-200 bg-white text-xs text-slate-500">Foto belum tersedia</div>
+                                <img src="{{ asset('images/automotive-fallback.svg') }}" alt="Ilustrasi produk {{ $part->name }}" loading="lazy" class="mb-4 aspect-square w-full rounded-xl border border-slate-200 bg-zinc-100 object-contain p-4">
                             @endif
                             <div class="flex items-start justify-between gap-3">
                                 <div class="min-w-0">
-                                    <h3 class="break-words text-sm font-bold text-slate-900">{{ $part->name }}</h3>
+                                    <h3 class="break-words text-lg font-semibold text-slate-900">{{ $part->name }}</h3>
                                     <p class="mt-1 text-[10px] font-mono text-slate-500">{{ $part->sku }}</p>
                                 </div>
                                 <span class="shrink-0 rounded-lg bg-green-50 px-2 py-1 text-[10px] font-medium text-green-700">Tersedia {{ number_format($part->available_stock, 0, ',', '.') }}</span>
@@ -72,8 +73,8 @@
                                 @csrf
                                 <input type="hidden" name="part_id" value="{{ $part->id }}">
                                 <input type="hidden" name="quantity" value="1">
-                                <button type="submit" name="buy_now" value="0" class="rounded-lg border border-slate-200 px-3 py-2 text-[11px] font-semibold text-slate-900 transition hover:border-amber-500">+ Keranjang</button>
-                                <button type="submit" name="buy_now" value="1" class="rounded-lg bg-amber-600 px-3 py-2 text-[11px] font-semibold text-white transition hover:bg-amber-700">Beli Sekarang</button>
+                                <button type="submit" name="buy_now" value="0" class="rounded-xl border border-[#18181B] bg-white px-5 py-2.5 text-sm font-semibold text-[#18181B] transition hover:bg-[#F4F4F5]">+ Keranjang</button>
+                                <button type="submit" name="buy_now" value="1" class="rounded-xl bg-amber-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-amber-700">Beli Sekarang</button>
                             </form>
                         @else
                             <a href="{{ route('login') }}" class="rounded-lg border border-slate-200 px-3 py-2 text-center text-[11px] font-semibold text-slate-900 transition hover:border-amber-500">Masuk untuk membeli</a>

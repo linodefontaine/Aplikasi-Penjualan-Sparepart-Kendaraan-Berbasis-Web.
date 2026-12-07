@@ -5,11 +5,13 @@ namespace App\Modules\Platform\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Modules\Platform\Services\TenantProfileSynchronizer;
 use App\Modules\Platform\Services\TenantPackageCatalog;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -29,7 +31,11 @@ class TenantRegistrationController extends Controller
         ]);
     }
 
-    public function store(Request $request, TenantPackageCatalog $packageCatalog): RedirectResponse
+    public function store(
+        Request $request,
+        TenantPackageCatalog $packageCatalog,
+        TenantProfileSynchronizer $profileSynchronizer,
+    ): RedirectResponse
     {
         if ($redirect = $this->existingAccountDestination($request)) {
             return $redirect;
@@ -39,6 +45,16 @@ class TenantRegistrationController extends Controller
         $isSuperAdmin = $user->role === 'Super Admin';
         abort_unless($isSuperAdmin || ($user->role === 'Pelanggan' && $user->tenant_id === null), 403);
         $baseDomain = $this->tenantBaseDomain($request);
+        $request->merge([
+            'owner_email' => Str::lower(trim((string) $request->input('owner_email'))),
+            'phone' => preg_replace('/\D+/', '', (string) $request->input('phone')),
+        ]);
+        $ownerEmailRule = Rule::unique('users', 'email');
+        $ownerPhoneRule = Rule::unique('users', 'phone');
+        if (! $isSuperAdmin) {
+            $ownerEmailRule->ignore($user->getKey());
+            $ownerPhoneRule->ignore($user->getKey());
+        }
 
         $validated = $request->validate([
             'tenant_name' => ['required', 'string', 'max:255'],
@@ -55,21 +71,48 @@ class TenantRegistrationController extends Controller
                     }
                 },
             ],
+            'owner_name' => ['required', 'string', 'max:255'],
+            'owner_email' => ['required', 'email', 'max:255', $ownerEmailRule],
+            'owner_password' => ['required', 'string', 'min:8', 'confirmed'],
+            'phone' => ['required', 'digits_between:9,15', $ownerPhoneRule],
+            'address' => ['required', 'string', 'max:2000'],
+            'city' => ['required', 'string', 'max:120'],
             'package' => ['required', Rule::in(array_keys($packageCatalog->all()))],
         ], [
             'subdomain.regex' => 'Subdomain hanya boleh berisi huruf, angka, dan tanda hubung.',
+            'phone.digits_between' => 'Nomor telepon/WhatsApp harus terdiri dari 9 sampai 15 digit.',
+            'owner_email.unique' => 'Email Owner sudah digunakan akun lain.',
+            'phone.unique' => 'Nomor telepon/WhatsApp sudah digunakan akun lain.',
         ]);
+
+        if (! $isSuperAdmin && ! Hash::check($validated['owner_password'], $user->password)) {
+            return back()
+                ->withErrors(['owner_password' => 'Password harus sesuai dengan akun yang sedang login.'])
+                ->withInput($request->except('owner_password', 'owner_password_confirmation'));
+        }
 
         $package = $packageCatalog->all()[$validated['package']];
         $tenant = Tenant::create([
             'tenant_name' => $validated['tenant_name'],
-            'phone' => $isSuperAdmin ? null : $user->phone,
+            'owner_name' => $validated['owner_name'],
+            'owner_email' => $validated['owner_email'],
+            'phone' => $validated['phone'],
+            'address' => trim($validated['address']),
+            'city' => trim($validated['city']),
             'package' => $validated['package'],
             'status' => $isSuperAdmin ? 'active' : 'pending',
         ]);
         $invoiceNumber = $isSuperAdmin ? null : 'SUB-'.Str::upper((string) Str::ulid());
 
-        DB::transaction(function () use ($validated, $tenant, $user, $baseDomain, $package, $invoiceNumber, $isSuperAdmin): void {
+        $owner = DB::transaction(function () use (
+            $validated,
+            $tenant,
+            $user,
+            $baseDomain,
+            $package,
+            $invoiceNumber,
+            $isSuperAdmin,
+        ): User {
             $tenant->createDomain(Str::lower($validated['subdomain']).'.'.$baseDomain);
 
             if (! $isSuperAdmin) {
@@ -84,9 +127,29 @@ class TenantRegistrationController extends Controller
                     'updated_at' => now(),
                 ]);
 
-                $user->update(['tenant_id' => $tenant->getTenantKey()]);
+                $user->update([
+                    'name' => $validated['owner_name'],
+                    'email' => $validated['owner_email'],
+                    'phone' => $validated['phone'],
+                    'role' => 'Owner',
+                    'tenant_id' => $tenant->getTenantKey(),
+                ]);
+
+                return $user->fresh();
             }
+
+            return User::create([
+                'username' => $this->uniqueOwnerUsername($validated['owner_email']),
+                'name' => $validated['owner_name'],
+                'email' => $validated['owner_email'],
+                'password' => $validated['owner_password'],
+                'phone' => $validated['phone'],
+                'role' => 'Owner',
+                'tenant_id' => $tenant->getTenantKey(),
+            ]);
         });
+
+        $profileSynchronizer->sync($tenant, $owner);
 
         if ($isSuperAdmin) {
             return redirect()->route('superadmin.tenant')
@@ -96,6 +159,22 @@ class TenantRegistrationController extends Controller
         $request->session()->regenerate();
 
         return redirect()->route('tenant.payment.show', ['tenant' => $tenant->getTenantKey()]);
+    }
+
+    private function uniqueOwnerUsername(string $email): string
+    {
+        $localPart = Str::before($email, '@');
+        $base = trim(substr((string) preg_replace('/[^a-z0-9_]+/', '_', Str::lower($localPart)), 0, 24), '_');
+        $base = strlen($base) >= 3 ? $base : 'owner';
+        $username = $base;
+        $suffix = 1;
+
+        while (User::query()->where('username', $username)->exists()) {
+            $ending = '_'.$suffix++;
+            $username = substr($base, 0, 30 - strlen($ending)).$ending;
+        }
+
+        return $username;
     }
 
     private function existingAccountDestination(Request $request): ?RedirectResponse

@@ -504,7 +504,7 @@ class PresentationScaleSeeder extends Seeder
                     'license_plate' => $licensePlate,
                     'brand' => $brand,
                     'model' => $model,
-                    'year' => 2021 + (($tenantIndex + $customerIndex) % 5),
+                    'year' => ($now->year - 4) + (($tenantIndex + $customerIndex) % 5),
                     'odometer' => 12500 + ($tenantIndex * 370) + ($customerIndex * 850),
                     'updated_at' => $now,
                     'created_at' => $now,

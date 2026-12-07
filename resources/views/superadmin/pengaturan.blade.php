@@ -34,15 +34,15 @@
             <h3 class="text-sm font-semibold text-slate-900 border-b border-slate-200 pb-3">Status Gateway Pembayaran &amp; Layanan</h3>
             <dl class="space-y-3 text-xs">
                 <div class="flex items-center justify-between gap-4 border-b border-slate-100 pb-2.5">
-                    <dt class="text-slate-500">Mode QRIS Sandbox</dt>
+                    <dt class="text-slate-500">Status Gateway QRIS</dt>
                     <dd>
                         <span class="rounded-full border px-2.5 py-0.5 text-[10px] font-bold {{ config('services.qris.sandbox_enabled') ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-slate-100 text-slate-600' }}">
-                            {{ config('services.qris.sandbox_enabled') ? 'AKTIF (SANDBOX)' : 'NONAKTIF' }}
+                            {{ config('services.qris.sandbox_enabled') ? 'PERLU VALIDASI' : 'NONAKTIF' }}
                         </span>
                     </dd>
                 </div>
                 <div class="flex items-center justify-between gap-4 border-b border-slate-100 pb-2.5">
-                    <dt class="text-slate-500">Merchant QRIS Demo</dt>
+                    <dt class="text-slate-500">Merchant QRIS</dt>
                     <dd class="font-medium text-slate-900">{{ config('services.qris.merchant_name') }} ({{ config('services.qris.merchant_city') }})</dd>
                 </div>
                 <div class="flex items-center justify-between gap-4 border-b border-slate-100 pb-2.5">

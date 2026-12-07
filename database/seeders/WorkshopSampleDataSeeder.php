@@ -84,10 +84,11 @@ class WorkshopSampleDataSeeder extends Seeder
                     ->value('id');
             }
 
+            $currentYear = now()->year;
             $vehicles = [
-                ['customer_phone' => '081200000201', 'license_plate' => 'D 1234 AMH', 'brand' => 'Honda', 'model' => 'Vario 160', 'year' => 2023, 'odometer' => 12500],
-                ['customer_phone' => '081200000202', 'license_plate' => 'D 5678 XZ', 'brand' => 'Yamaha', 'model' => 'Mio M3', 'year' => 2021, 'odometer' => 23800],
-                ['customer_phone' => '081200000203', 'license_plate' => 'B 3210 WQ', 'brand' => 'Honda', 'model' => 'BeAT', 'year' => 2022, 'odometer' => 18700],
+                ['customer_phone' => '081200000201', 'license_plate' => 'D 1234 AMH', 'brand' => 'Honda', 'model' => 'Vario 160', 'year' => $currentYear, 'odometer' => 12500],
+                ['customer_phone' => '081200000202', 'license_plate' => 'D 5678 XZ', 'brand' => 'Yamaha', 'model' => 'Mio M3', 'year' => $currentYear - 2, 'odometer' => 23800],
+                ['customer_phone' => '081200000203', 'license_plate' => 'B 3210 WQ', 'brand' => 'Honda', 'model' => 'BeAT', 'year' => $currentYear - 1, 'odometer' => 18700],
             ];
             $vehicleIds = [];
 
@@ -128,10 +129,10 @@ class WorkshopSampleDataSeeder extends Seeder
             }
 
             $orders = [
-                ['number' => 'SAMPLE-WO-001', 'invoice' => 'INV-001', 'customer' => '081200000201', 'vehicle' => 'D 1234 AMH', 'mechanic' => 'MEK-01', 'service' => 'SRV-OLI', 'parts' => ['OLI-MPX2' => 1], 'days_ago' => 1],
-                ['number' => 'SAMPLE-WO-002', 'invoice' => 'INV-002', 'customer' => '081200000202', 'vehicle' => 'D 5678 XZ', 'mechanic' => 'MEK-02', 'service' => 'SRV-REM', 'parts' => ['KAMPAS-DEPAN' => 1], 'days_ago' => 2],
-                ['number' => 'SAMPLE-WO-003', 'invoice' => 'INV-003', 'customer' => '081200000203', 'vehicle' => 'B 3210 WQ', 'mechanic' => 'MEK-01', 'service' => 'SRV-TUNE', 'parts' => ['BUSI-NGK' => 1, 'FILTER-UDARA' => 1], 'days_ago' => 3],
-                ['number' => 'SAMPLE-WO-004', 'invoice' => 'INV-004', 'customer' => '081200000201', 'vehicle' => 'D 1234 AMH', 'mechanic' => 'MEK-02', 'service' => 'SRV-AKI', 'parts' => ['AKI-GTZ5S' => 1], 'days_ago' => 5],
+                ['number' => 'SAMPLE-WO-001', 'invoice' => 'INV-001', 'customer' => '081200000201', 'vehicle' => 'D 1234 AMH', 'mechanic' => 'MEK-01', 'service' => 'SAMPLE-SRV-OLI', 'parts' => ['OLI-MPX2' => 1], 'days_ago' => 1],
+                ['number' => 'SAMPLE-WO-002', 'invoice' => 'INV-002', 'customer' => '081200000202', 'vehicle' => 'D 5678 XZ', 'mechanic' => 'MEK-02', 'service' => 'SAMPLE-SRV-REM', 'parts' => ['KAMPAS-DEPAN' => 1], 'days_ago' => 2],
+                ['number' => 'SAMPLE-WO-003', 'invoice' => 'INV-003', 'customer' => '081200000203', 'vehicle' => 'B 3210 WQ', 'mechanic' => 'MEK-01', 'service' => 'SAMPLE-SRV-TUNE', 'parts' => ['BUSI-NGK' => 1, 'FILTER-UDARA' => 1], 'days_ago' => 3],
+                ['number' => 'SAMPLE-WO-004', 'invoice' => 'INV-004', 'customer' => '081200000201', 'vehicle' => 'D 1234 AMH', 'mechanic' => 'MEK-02', 'service' => 'SAMPLE-SRV-AKI', 'parts' => ['AKI-GTZ5S' => 1], 'days_ago' => 5],
             ];
 
             foreach ($orders as $order) {
@@ -184,7 +185,7 @@ class WorkshopSampleDataSeeder extends Seeder
                     [
                         'work_order_id' => $workOrderId,
                         'customer_id' => $customerId,
-                        'cashier_id' => $employeeIds['SAMPLE-KSR-01'],
+                        'cashier_id' => $employeeIds['KSR-01'],
                         'status' => 'completed',
                         'subtotal' => $total,
                         'discount' => 0,

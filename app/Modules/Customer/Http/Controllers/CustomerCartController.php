@@ -4,6 +4,7 @@ namespace App\Modules\Customer\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
+use App\Modules\Customer\Support\InteractsWithCustomerTenancy;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -14,6 +15,8 @@ use Illuminate\View\View;
 
 class CustomerCartController extends Controller
 {
+    use InteractsWithCustomerTenancy;
+
     public function show(Request $request, string $id): View
     {
         $tenant = $this->activeTenant($id);
@@ -28,15 +31,7 @@ class CustomerCartController extends Controller
                 return collect();
             }
 
-            $reservedParts = DB::table('sale_items')
-                ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
-                ->join('customers', 'customers.id', '=', 'sales.customer_id')
-                ->where('sales.status', 'pending')
-                ->whereNotNull('sales.fulfillment_method')
-                ->whereNotNull('customers.central_user_id')
-                ->select('sale_items.spare_part_id')
-                ->selectRaw('SUM(sale_items.quantity) as reserved_quantity')
-                ->groupBy('sale_items.spare_part_id');
+            $reservedParts = $this->reservedPartsSubquery();
 
             return DB::table('spare_parts')
                 ->leftJoinSub($reservedParts, 'reserved_parts', function (JoinClause $join): void {
@@ -225,14 +220,6 @@ class CustomerCartController extends Controller
                 return max(0, (int) $part->stock - (int) $reservedQuantity);
             }, attempts: 3);
         });
-    }
-
-    private function activeTenant(string $id): Tenant
-    {
-        $tenant = Tenant::query()->findOrFail($id);
-        abort_unless($tenant->isActive(), 404);
-
-        return $tenant;
     }
 
     private function cartKey(string $tenantId): string

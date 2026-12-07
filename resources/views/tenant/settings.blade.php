@@ -3,9 +3,38 @@
     headerTitle="Pengaturan Katalog & Pesanan"
     :headerSubtitle="$tenant->getAttribute('tenant_name')"
 >
-    <form method="POST" action="{{ route('owner.settings.update') }}" class="space-y-6">
+    <form method="POST" action="{{ route('owner.settings.update') }}" enctype="multipart/form-data" class="space-y-6">
         @csrf
         @method('PUT')
+
+        <section class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <div>
+                <h2 class="text-sm font-bold text-slate-900">Identitas Bengkel &amp; Owner</h2>
+                <p class="mt-1 text-xs text-slate-500">Biodata yang tersinkron dengan direktori dan akun Owner.</p>
+            </div>
+            <dl class="grid gap-4 text-sm sm:grid-cols-2">
+                <div>
+                    <dt class="text-xs text-slate-500">Nama Bengkel</dt>
+                    <dd class="mt-1 font-semibold text-slate-900">{{ $tenant->getAttribute('tenant_name') }}</dd>
+                </div>
+                <div>
+                    <dt class="text-xs text-slate-500">Paket Langganan</dt>
+                    <dd class="mt-1 font-semibold text-slate-900">{{ ucfirst((string) $tenant->getAttribute('package')) }}</dd>
+                </div>
+                <div>
+                    <dt class="text-xs text-slate-500">Nama Pemilik</dt>
+                    <dd class="mt-1 font-semibold text-slate-900">{{ auth()->user()->name }}</dd>
+                </div>
+                <div>
+                    <dt class="text-xs text-slate-500">Email Owner</dt>
+                    <dd class="mt-1 break-all font-semibold text-slate-900">{{ auth()->user()->email }}</dd>
+                </div>
+                <div>
+                    <dt class="text-xs text-slate-500">No. Telepon / WhatsApp</dt>
+                    <dd class="mt-1 font-semibold text-slate-900">{{ $tenant->getAttribute('phone') }}</dd>
+                </div>
+            </dl>
+        </section>
 
         <section class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div>
@@ -15,6 +44,22 @@
             <label for="address" class="block space-y-2 text-xs text-slate-600">
                 <span>Alamat lengkap</span>
                 <textarea id="address" name="address" rows="3" maxlength="2000" required class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-900 focus:border-blue-500 focus:outline-none">{{ old('address', $tenant->getAttribute('address')) }}</textarea>
+            </label>
+            <label for="city" class="block space-y-2 text-xs text-slate-600 sm:max-w-xl">
+                <span>Kota / Kabupaten</span>
+                <input id="city" name="city" value="{{ old('city', $tenant->getAttribute('city')) }}" maxlength="120" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-900 focus:border-blue-500 focus:outline-none">
+            </label>
+        </section>
+
+        <section class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <div>
+                <h2 class="text-sm font-bold text-slate-900">Foto Bengkel</h2>
+                <p class="mt-1 text-xs text-slate-500">Unggah banner bengkel untuk ditampilkan pada halaman konsumen (maksimal 2 MB).</p>
+            </div>
+            <img src="{{ $bannerUrl ?: asset('images/automotive-fallback.svg') }}" alt="Banner {{ $tenant->getAttribute('tenant_name') }}" class="h-40 w-full rounded-xl sm:max-w-2xl {{ $bannerUrl ? 'object-cover' : 'bg-zinc-100 object-contain p-4' }}">
+            <label for="banner" class="block space-y-2 text-xs text-slate-600">
+                <span>Ganti foto bengkel</span>
+                <input id="banner" name="banner" type="file" accept="image/*" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-900 sm:max-w-xl">
             </label>
         </section>
 

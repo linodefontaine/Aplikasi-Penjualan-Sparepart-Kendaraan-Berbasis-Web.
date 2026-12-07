@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Edit Profil & Motor - AMAHAY</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{{ asset('css/bold-garage.css') }}">
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen font-sans flex flex-col justify-between">
 
@@ -98,7 +99,7 @@
 
     <!-- Footer -->
     <footer class="border-t border-slate-200 py-4 px-6 text-center text-[11px] text-slate-500 max-w-xl mx-auto w-full">
-        <span>© AMAHAY 2026</span>
+        <span>© AMAHAY {{ now()->year }}</span>
     </footer>
 
 </body>

@@ -48,7 +48,7 @@ class SubscriptionPlanSeeder extends Seeder
                 'cashier_limit' => null,
                 'mechanic_limit' => null,
                 'benefits' => [
-                    'Kasir dan mekanik tanpa batas.',
+                    'Karyawan/mekanik aktif tanpa batas.',
                     'Akses API dan integrasi.',
                     'Dukungan prioritas 24/7.',
                     'Domain dan identitas bengkel khusus.',

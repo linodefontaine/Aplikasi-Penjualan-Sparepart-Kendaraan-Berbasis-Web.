@@ -78,6 +78,37 @@ class SubscriptionBillingFlowTest extends TestCase
         $this->assertSame('pending_payment', $subscription['tenant']->fresh()->getAttribute('status'));
     }
 
+    public function test_subscription_digital_payment_stays_pending_without_a_configured_provider(): void
+    {
+        config(['services.qris.sandbox_enabled' => false]);
+        $subscription = $this->createPendingSubscription('SUB-NO-GATEWAY-001');
+
+        $this->actingAs($subscription['owner'])
+            ->get(route('tenant.checkout.show', ['invoice' => $subscription['invoice']]))
+            ->assertOk()
+            ->assertSee('Pembayaran digital belum tersedia karena penyedia pembayaran belum dikonfigurasi.')
+            ->assertDontSee('name="payment_method"', false);
+
+        $this->post(route('tenant.checkout.simulate', ['invoice' => $subscription['invoice']]), [
+            'payment_method' => 'qris',
+        ])->assertNotFound();
+
+        $this->get(route('tenant.payment.show', ['tenant' => $subscription['tenant']->getTenantKey()]))
+            ->assertOk()
+            ->assertSee('Pembayaran digital belum tersedia karena penyedia pembayaran belum dikonfigurasi.')
+            ->assertDontSee('name="payment_method"', false);
+
+        $this->post(route('tenant.payment.confirm', ['tenant' => $subscription['tenant']->getTenantKey()]), [
+            'payment_method' => 'qris',
+        ])->assertNotFound();
+
+        $this->assertDatabaseHas('subscription_invoices', [
+            'invoice_number' => 'SUB-NO-GATEWAY-001',
+            'status' => 'pending',
+        ]);
+        $this->assertSame('pending_payment', $subscription['tenant']->fresh()->getAttribute('status'));
+    }
+
     public function test_subscription_invoice_is_hidden_from_another_owner_with_a_404(): void
     {
         $subscription = $this->createPendingSubscription('SUB-PRIVATE-001');

@@ -6,11 +6,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Daftarkan Tenant Bengkel - AMAHAY</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{{ asset('css/bold-garage.css') }}">
 </head>
 
 <body class="bg-slate-50 text-slate-900 min-h-screen flex items-center justify-center font-sans py-10">
 
-    <div class="bg-white border border-slate-200 p-8 md:p-10 rounded-3xl shadow-sm w-full max-w-lg mx-4">
+    <div class="bg-white border border-slate-200 p-8 md:p-10 rounded-3xl shadow-sm w-full max-w-2xl mx-4">
         @php
             $backUrl = route('home');
             $backLabel = '← Kembali ke Beranda';
@@ -25,6 +26,11 @@
         @endphp
         @php
             $defaultPackage = old('package', isset($packages['pro']) ? 'pro' : array_key_first($packages));
+            $isSuperAdmin = auth()->user()->role === 'Super Admin';
+            $ownerEmail = auth()->user()->email;
+            if (str_ends_with($ownerEmail, '@accounts.amahay.invalid')) {
+                $ownerEmail = '';
+            }
         @endphp
         <a href="{{ $backUrl }}" class="mb-5 inline-flex text-xs text-slate-500 transition hover:text-amber-700">{{ $backLabel }}</a>
 
@@ -36,7 +42,7 @@
             </div>
             <h1 class="text-lg font-bold text-slate-900 tracking-wide">Daftarkan Tenant Bengkel</h1>
             <p class="text-xs text-slate-500 mt-1">
-                @if (auth()->user()->role === 'Super Admin')
+                @if ($isSuperAdmin)
                     Tambahkan tenant bengkel baru secara langsung oleh Super Admin.
                 @else
                     Akun utama Anda akan menjadi akun pemilik bengkel.
@@ -44,7 +50,7 @@
             </p>
         </div>
 
-        @if (auth()->user()->role !== 'Super Admin')
+        @if (! $isSuperAdmin)
             <div class="mb-5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs">
                 <p class="text-slate-500">Akun utama</p>
                 <p class="mt-1 font-medium text-slate-900">{{ auth()->user()->name }}</p>
@@ -56,7 +62,7 @@
             @csrf
 
             @if ($errors->any())
-                <div class="rounded-xl border border-red-800 bg-red-950/40 px-4 py-3 text-xs text-red-700">
+                <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
                     {{ $errors->first() }}
                 </div>
             @endif
@@ -68,13 +74,58 @@
             </div>
 
             <div class="space-y-1.5">
-                <label for="subdomain" class="block text-xs font-medium text-slate-600">Domain Akses Bengkel</label>
+                <label for="subdomain" class="block text-xs font-medium text-slate-600">Subdomain Bengkel</label>
                 <div class="flex rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
-                    <input id="subdomain" type="text" name="subdomain" value="{{ old('subdomain') }}" placeholder="majujaya" required
+                    <input id="subdomain" type="text" name="subdomain" value="{{ old('subdomain') }}" placeholder="berkahmandiri" required
                         class="w-full min-w-0 bg-transparent px-4 py-3 text-sm text-slate-900 placeholder-slate-500 focus:outline-none">
                     <span class="bg-slate-50 text-slate-500 px-3 sm:px-4 py-3 text-xs flex items-center border-l border-slate-200 font-medium whitespace-nowrap">.{{ $tenantBaseDomain }}</span>
                 </div>
             </div>
+
+            <div class="grid gap-4 sm:grid-cols-2">
+                <label for="owner_name" class="block space-y-1.5 text-xs font-medium text-slate-600">
+                    <span>Nama Pemilik (Owner)</span>
+                    <input id="owner_name" type="text" name="owner_name" value="{{ old('owner_name', $isSuperAdmin ? '' : auth()->user()->name) }}" required maxlength="255" autocomplete="name"
+                        class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 focus:border-amber-400 focus:outline-none">
+                </label>
+                <label for="owner_email" class="block space-y-1.5 text-xs font-medium text-slate-600">
+                    <span>Email Owner</span>
+                    <input id="owner_email" type="email" name="owner_email" value="{{ old('owner_email', $isSuperAdmin ? '' : $ownerEmail) }}" required maxlength="255" autocomplete="email"
+                        class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 focus:border-amber-400 focus:outline-none">
+                </label>
+            </div>
+
+            <div class="grid gap-4 sm:grid-cols-2">
+                <label for="phone" class="block space-y-1.5 text-xs font-medium text-slate-600">
+                    <span>No. Telepon / WhatsApp</span>
+                    <input id="phone" type="tel" name="phone" value="{{ old('phone', $isSuperAdmin ? '' : auth()->user()->phone) }}" required maxlength="15" inputmode="numeric" autocomplete="tel" placeholder="081234567890"
+                        class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 focus:border-amber-400 focus:outline-none">
+                </label>
+                <label for="owner_password" class="block space-y-1.5 text-xs font-medium text-slate-600">
+                    <span>{{ $isSuperAdmin ? 'Password Owner Baru' : 'Password Akun Owner' }}</span>
+                    <input id="owner_password" type="password" name="owner_password" required minlength="8" autocomplete="new-password"
+                        class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 focus:border-amber-400 focus:outline-none">
+                </label>
+            </div>
+            <label for="owner_password_confirmation" class="block space-y-1.5 text-xs font-medium text-slate-600">
+                <span>Konfirmasi Password Owner</span>
+                <input id="owner_password_confirmation" type="password" name="owner_password_confirmation" required minlength="8" autocomplete="new-password"
+                    class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 focus:border-amber-400 focus:outline-none">
+            </label>
+            @unless ($isSuperAdmin)
+                <p class="text-xs text-slate-500">Masukkan password akun yang sedang login untuk mengonfirmasi pembuatan tenant.</p>
+            @endunless
+
+            <label for="address" class="block space-y-1.5 text-xs font-medium text-slate-600">
+                <span>Alamat Lengkap Bengkel</span>
+                <textarea id="address" name="address" rows="3" maxlength="2000" required placeholder="Nama jalan, nomor, kelurahan, kecamatan"
+                    class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 focus:border-amber-400 focus:outline-none">{{ old('address') }}</textarea>
+            </label>
+            <label for="city" class="block space-y-1.5 text-xs font-medium text-slate-600">
+                <span>Kota / Kabupaten</span>
+                <input id="city" type="text" name="city" value="{{ old('city') }}" required maxlength="120" placeholder="Contoh: Bandung"
+                    class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 focus:border-amber-400 focus:outline-none">
+            </label>
 
             <div class="space-y-1.5">
                 <label for="package" class="block text-xs font-medium text-slate-600">Pilih Paket Awal</label>
@@ -94,12 +145,12 @@
 
             <button type="submit"
                 class="w-full bg-amber-600 hover:bg-amber-700 text-white font-medium py-3 rounded-xl shadow-sm shadow-amber-900/30 transition duration-200 text-sm mt-2">
-                {{ auth()->user()->role === 'Super Admin' ? 'Simpan & Aktifkan Tenant' : 'Lanjut ke Pembayaran' }}
+                {{ $isSuperAdmin ? 'Simpan & Aktifkan Tenant' : 'Lanjut ke Pembayaran' }}
             </button>
         </form>
 
         <div class="text-center mt-5 text-xs text-slate-500">
-            <a href="{{ route('user.menu') }}" class="text-amber-700 hover:underline font-medium">Kembali ke halaman utama</a>
+            <a href="{{ $backUrl }}" class="text-amber-700 hover:underline font-medium">{{ $backLabel }}</a>
         </div>
     </div>
 

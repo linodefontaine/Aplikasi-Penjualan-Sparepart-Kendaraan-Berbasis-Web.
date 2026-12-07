@@ -9,6 +9,7 @@ use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -103,8 +104,25 @@ class AuthController extends Controller
                 'Kasir' => redirect()->route('owner.kasir'),
                 default => redirect()->route('owner.mekanik'),
             },
-            default => redirect()->route('user.menu'),
+            default => $user->getAttribute('role') === 'Owner'
+                ? $this->ownerDestination($user)
+                : redirect()->intended(route('user.menu')),
         };
+    }
+
+    private function ownerDestination(User $user): RedirectResponse
+    {
+        $invoice = $user->getAttribute('tenant_id') === null
+            ? null
+            : DB::table('subscription_invoices')
+                ->where('tenant_id', $user->getAttribute('tenant_id'))
+                ->where('status', 'pending')
+                ->orderByDesc('id')
+                ->value('invoice_number');
+
+        return is_string($invoice)
+            ? redirect()->route('tenant.checkout.show', ['invoice' => $invoice])
+            : redirect()->route('owner.home');
     }
 
     public function registerCustomer(Request $request): RedirectResponse

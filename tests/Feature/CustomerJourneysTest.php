@@ -204,10 +204,18 @@ class CustomerJourneysTest extends TestCase
             'password_confirmation' => 'password123',
         ])->assertRedirect(route('user.menu'));
 
-        $registrationResponse = $this->post(route('tenant.store'), $tenant);
-        $invoice = basename((string) parse_url($registrationResponse->headers->get('Location'), PHP_URL_PATH));
-        $registrationResponse->assertRedirect(route('tenant.checkout.show', ['invoice' => $invoice]));
-        $this->post(route('tenant.checkout.simulate', ['invoice' => $invoice]), [
+        $registrationResponse = $this->post(route('tenant.store'), array_merge([
+            'owner_name' => 'Pemilik Uji',
+            'owner_email' => 'pemilik-booking@example.test',
+            'owner_password' => 'password123',
+            'owner_password_confirmation' => 'password123',
+            'phone' => '081298765432',
+            'address' => 'Jalan Booking No. 1',
+            'city' => 'Bandung',
+        ], $tenant));
+        $tenantId = basename((string) parse_url($registrationResponse->headers->get('Location'), PHP_URL_PATH));
+        $registrationResponse->assertRedirect(route('tenant.payment.show', ['tenant' => $tenantId]));
+        $this->post(route('tenant.payment.simulate', ['tenant' => $tenantId]), [
             'payment_method' => 'qris',
         ])->assertRedirect(route('owner.home'));
 

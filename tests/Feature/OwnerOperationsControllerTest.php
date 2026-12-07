@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class OwnerOperationsControllerTest extends TestCase
@@ -163,6 +165,7 @@ class OwnerOperationsControllerTest extends TestCase
 
     public function test_owner_can_add_and_adjust_sparepart_stock_with_audit_movements(): void
     {
+        Storage::fake('public');
         $tenant = $this->createTenantForMainAccount([
             'tenant_name' => 'Bengkel Mutasi Stok',
             'subdomain' => 'bengkel-mutasi-stok',
@@ -180,6 +183,7 @@ class OwnerOperationsControllerTest extends TestCase
                 'unit' => 'set',
                 'minimum_stock' => 2,
                 'location' => 'Rak A1',
+                'image' => UploadedFile::fake()->image('kampas-rem.png'),
             ])->assertRedirect(route('owner.stok'));
 
             $this->get(route('owner.stok'))
@@ -190,6 +194,32 @@ class OwnerOperationsControllerTest extends TestCase
             $partId = $tenant->run(fn (): int => (int) DB::table('spare_parts')
                 ->where('sku', 'PART-001')
                 ->value('id'));
+            $firstImagePath = $tenant->run(fn (): string => (string) DB::table('spare_parts')
+                ->where('id', $partId)
+                ->value('image_path'));
+            Storage::disk('public')->assertExists($firstImagePath);
+
+            $this->put(route('owner.stok.update', $partId), [
+                'sku' => 'PART-001',
+                'name' => 'Kampas Rem Depan',
+                'purchase_price' => 50000,
+                'price' => 90000,
+                'category' => 'Rem',
+                'unit' => 'set',
+                'minimum_stock' => 2,
+                'location' => 'Rak A2',
+                'image' => UploadedFile::fake()->image('kampas-rem-baru.png'),
+            ])->assertRedirect(route('owner.stok'));
+
+            $updatedImagePath = $tenant->run(function () use ($partId): string {
+                $part = DB::table('spare_parts')->where('id', $partId)->first();
+                $this->assertSame('Kampas Rem Depan', $part->name);
+
+                return (string) $part->image_path;
+            });
+            $this->assertNotSame($firstImagePath, $updatedImagePath);
+            Storage::disk('public')->assertMissing($firstImagePath);
+            Storage::disk('public')->assertExists($updatedImagePath);
 
             $this->patch(route('owner.stok.adjust', $partId), [
                 'adjustment' => -2,
@@ -202,6 +232,7 @@ class OwnerOperationsControllerTest extends TestCase
                     'sku' => 'PART-001',
                     'stock' => 3,
                     'purchase_price' => 50000,
+                    'name' => 'Kampas Rem Depan',
                 ]);
                 $this->assertDatabaseHas('inventory_movements', [
                     'spare_part_id' => $partId,
@@ -282,6 +313,34 @@ class OwnerOperationsControllerTest extends TestCase
         }
     }
 
+    public function test_owner_can_upload_a_workshop_banner_to_public_storage(): void
+    {
+        Storage::fake('public');
+        $tenant = $this->createTenantForMainAccount([
+            'tenant_name' => 'Bengkel Banner',
+            'subdomain' => 'bengkel-banner',
+            'package' => 'starter',
+        ], 'Pemilik Banner', '081298765413');
+
+        try {
+            $this->put(route('owner.settings.update'), [
+                'address' => 'Jalan Merdeka 10',
+                'payment_methods' => ['cash'],
+                'payment_instructions' => ['cash' => 'Bayar di kasir'],
+                'fulfillment_modes' => ['pickup'],
+                'banner' => UploadedFile::fake()->image('bengkel.png'),
+            ])->assertRedirect(route('owner.settings'));
+
+            $tenant->refresh();
+            $this->assertStringStartsWith('bengkels/', $tenant->getAttribute('banner_path'));
+            Storage::disk('public')->assertExists($tenant->getAttribute('banner_path'));
+        } finally {
+            tenancy()->end();
+            DB::purge('tenant');
+            $tenant->delete();
+        }
+    }
+
     public function test_mechanic_can_move_a_work_order_through_valid_status_transitions(): void
     {
         $tenant = $this->createTenantForMainAccount([
@@ -309,8 +368,27 @@ class OwnerOperationsControllerTest extends TestCase
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]);
+                $serviceId = DB::table('service_catalog')->insertGetId([
+                    'service_code' => 'STATUS-SERVICE-001',
+                    'name' => 'Ganti Oli',
+                    'price' => 45000,
+                    'is_active' => true,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+                $partId = DB::table('spare_parts')->insertGetId([
+                    'sku' => 'STATUS-PART-001',
+                    'name' => 'Oli Motor',
+                    'stock' => 3,
+                    'price' => 20000,
+                    'unit' => 'botol',
+                    'minimum_stock' => 0,
+                    'is_active' => true,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
 
-                return DB::table('work_orders')->insertGetId([
+                $workOrderId = DB::table('work_orders')->insertGetId([
                     'work_order_number' => 'WO-STATUS-001',
                     'customer_id' => $customerId,
                     'vehicle_id' => $vehicleId,
@@ -318,6 +396,29 @@ class OwnerOperationsControllerTest extends TestCase
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]);
+                DB::table('work_order_parts')->insert([
+                    'work_order_id' => $workOrderId,
+                    'spare_part_id' => $partId,
+                    'sku' => 'STATUS-PART-001',
+                    'part_name' => 'Oli Motor',
+                    'quantity' => 1,
+                    'unit_price' => 20000,
+                    'subtotal' => 20000,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+                DB::table('work_order_services')->insert([
+                    'work_order_id' => $workOrderId,
+                    'service_id' => $serviceId,
+                    'service_name' => 'Ganti Oli',
+                    'quantity' => 1,
+                    'unit_price' => 45000,
+                    'subtotal' => 45000,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+
+                return $workOrderId;
             });
 
             $this->patch(route('owner.antrean.status', $workOrderId), ['status' => 'completed'])
@@ -348,6 +449,153 @@ class OwnerOperationsControllerTest extends TestCase
                 ]);
                 $this->assertNotNull(DB::table('work_orders')->where('id', $workOrderId)->value('started_at'));
                 $this->assertNotNull(DB::table('work_orders')->where('id', $workOrderId)->value('completed_at'));
+                $sale = DB::table('sales')->where('work_order_id', $workOrderId)->first();
+                $this->assertNotNull($sale);
+                $this->assertSame('pending', $sale->status);
+                $this->assertSame(65000.0, (float) $sale->total);
+                $this->assertDatabaseHas('payments', [
+                    'sale_id' => $sale->id,
+                    'payment_method' => 'qris',
+                    'amount' => 65000,
+                    'status' => 'pending',
+                ]);
+                $this->assertDatabaseHas('sale_items', [
+                    'sale_id' => $sale->id,
+                    'item_name' => 'Ganti Oli',
+                    'subtotal' => 45000,
+                ]);
+                $this->assertDatabaseHas('sale_items', [
+                    'sale_id' => $sale->id,
+                    'item_name' => 'Oli Motor',
+                    'subtotal' => 20000,
+                ]);
+                DB::transaction(function () use ($workOrderId): void {
+                    app(\App\Modules\Workshop\Services\WorkOrderInvoiceService::class)
+                        ->createPendingInvoice($workOrderId);
+                });
+                $this->assertDatabaseCount('sales', 1);
+                $this->assertDatabaseCount('payments', 1);
+                $this->assertDatabaseCount('sale_items', 2);
+            });
+        } finally {
+            tenancy()->end();
+            DB::purge('tenant');
+            $tenant->delete();
+        }
+    }
+
+    public function test_cashier_can_settle_a_completed_work_order_invoice_from_the_pos(): void
+    {
+        $tenant = $this->createTenantForMainAccount([
+            'tenant_name' => 'Bengkel Tagihan Kasir',
+            'subdomain' => 'bengkel-tagihan-kasir',
+            'package' => 'starter',
+        ], 'Pemilik Tagihan', '081298765415');
+
+        try {
+            $workOrderId = $tenant->run(function (): int {
+                $now = now();
+                $customerId = DB::table('customers')->insertGetId([
+                    'name' => 'Pelanggan Tagihan',
+                    'central_user_id' => auth()->id(),
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+                $vehicleId = DB::table('vehicles')->insertGetId([
+                    'customer_id' => $customerId,
+                    'license_plate' => 'B 2222 INV',
+                    'brand' => 'Honda',
+                    'model' => 'Vario',
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+                $serviceId = DB::table('service_catalog')->insertGetId([
+                    'service_code' => 'WO-INVOICE-SERVICE',
+                    'name' => 'Servis Berkala',
+                    'price' => 100000,
+                    'is_active' => true,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+                $partId = DB::table('spare_parts')->insertGetId([
+                    'sku' => 'WO-INVOICE-PART',
+                    'name' => 'Oli Mesin',
+                    'stock' => 5,
+                    'price' => 50000,
+                    'unit' => 'botol',
+                    'minimum_stock' => 0,
+                    'is_active' => true,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+                $workOrderId = DB::table('work_orders')->insertGetId([
+                    'work_order_number' => 'WO-KASIR-PENDING',
+                    'customer_id' => $customerId,
+                    'vehicle_id' => $vehicleId,
+                    'status' => 'in_progress',
+                    'complaint' => 'Servis berkala',
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+                DB::table('work_order_services')->insert([
+                    'work_order_id' => $workOrderId,
+                    'service_id' => $serviceId,
+                    'service_name' => 'Servis Berkala',
+                    'quantity' => 1,
+                    'unit_price' => 100000,
+                    'subtotal' => 100000,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+                DB::table('work_order_parts')->insert([
+                    'work_order_id' => $workOrderId,
+                    'spare_part_id' => $partId,
+                    'sku' => 'WO-INVOICE-PART',
+                    'part_name' => 'Oli Mesin',
+                    'quantity' => 1,
+                    'unit_price' => 50000,
+                    'subtotal' => 50000,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+
+                return $workOrderId;
+            });
+
+            $this->patch(route('owner.antrean.status', $workOrderId), ['status' => 'completed'])
+                ->assertRedirect(route('owner.antrean'));
+            $sale = $tenant->run(fn (): object => DB::table('sales')->where('work_order_id', $workOrderId)->first());
+
+            $this->get(route('owner.kasir'))
+                ->assertOk()
+                ->assertSee('Tagihan Menunggu Pembayaran')
+                ->assertSee($sale->invoice_number)
+                ->assertSee('Work Order WO-KASIR-PENDING');
+
+            $this->post(route('owner.kasir.pending-payment.confirm', ['sale' => $sale->id]))
+                ->assertRedirect(route('owner.kasir'))
+                ->assertSessionHas('success', 'Pembayaran diterima dan transaksi telah dilunasi.');
+
+            $tenant->run(function () use ($sale): void {
+                $this->assertDatabaseHas('sales', [
+                    'id' => $sale->id,
+                    'status' => 'completed',
+                    'amount_paid' => 150000,
+                ]);
+                $this->assertDatabaseHas('payments', [
+                    'sale_id' => $sale->id,
+                    'status' => 'completed',
+                ]);
+                $this->assertDatabaseHas('spare_parts', [
+                    'sku' => 'WO-INVOICE-PART',
+                    'stock' => 4,
+                ]);
+                $this->assertDatabaseHas('inventory_movements', [
+                    'reference_type' => 'sale',
+                    'reference_id' => $sale->id,
+                    'movement_type' => 'sale',
+                    'quantity' => 1,
+                ]);
             });
         } finally {
             tenancy()->end();
@@ -546,7 +794,7 @@ class OwnerOperationsControllerTest extends TestCase
                 $this->assertDatabaseHas('service_reminders', [
                     'customer_id' => $customerData['customerId'],
                     'vehicle_id' => $customerData['vehicleId'],
-                    'status' => 'pending',
+                    'status' => 'upcoming',
                     'channel' => 'whatsapp',
                     'message' => 'Jadwalkan servis berikutnya',
                 ]);
@@ -753,10 +1001,18 @@ class OwnerOperationsControllerTest extends TestCase
             'password_confirmation' => 'password123',
         ])->assertRedirect(route('user.menu'));
 
-        $registrationResponse = $this->post(route('tenant.store'), $tenant);
-        $invoice = basename((string) parse_url($registrationResponse->headers->get('Location'), PHP_URL_PATH));
-        $registrationResponse->assertRedirect(route('tenant.checkout.show', ['invoice' => $invoice]));
-        $this->post(route('tenant.checkout.simulate', ['invoice' => $invoice]), [
+        $registrationResponse = $this->post(route('tenant.store'), array_merge([
+            'owner_name' => $ownerName,
+            'owner_email' => 'owner'.substr($digits, -6).'@example.test',
+            'owner_password' => 'password123',
+            'owner_password_confirmation' => 'password123',
+            'phone' => $digits,
+            'address' => 'Jalan Bengkel No. 1',
+            'city' => 'Bandung',
+        ], $tenant));
+        $tenantId = basename((string) parse_url($registrationResponse->headers->get('Location'), PHP_URL_PATH));
+        $registrationResponse->assertRedirect(route('tenant.payment.show', ['tenant' => $tenantId]));
+        $this->post(route('tenant.payment.simulate', ['tenant' => $tenantId]), [
             'payment_method' => 'qris',
         ])->assertRedirect(route('owner.home'));
 

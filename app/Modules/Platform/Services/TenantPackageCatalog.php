@@ -23,7 +23,17 @@ class TenantPackageCatalog
      */
     public function all(bool $activeOnly = true): array
     {
-        return SubscriptionPlan::query()
+        $centralConnection = (string) config(
+            'tenancy.database.central_connection',
+            config('database.default'),
+        );
+        if (! array_key_exists($centralConnection, config('database.connections', []))) {
+            $centralConnection = (string) config('database.default');
+        }
+
+        $plan = (new SubscriptionPlan())->setConnection($centralConnection);
+
+        return $plan->newQuery()
             ->when($activeOnly, fn ($query) => $query->where('is_active', true))
             ->orderBy('id')
             ->get()

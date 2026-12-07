@@ -5,13 +5,18 @@ namespace App\Modules\Customer\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
 use App\Modules\Customer\Services\CustomerDirectoryService;
+use App\Modules\Customer\Services\CustomerReminderService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class CustomerDirectoryController extends Controller
 {
-    public function index(Request $request, CustomerDirectoryService $directory): View
+    public function index(
+        Request $request,
+        CustomerDirectoryService $directory,
+        CustomerReminderService $reminderService,
+    ): View
     {
         $validated = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
@@ -25,7 +30,10 @@ class CustomerDirectoryController extends Controller
             ? null
             : Tenant::query()->find($request->user()->tenant_id);
         $filterLabels = CustomerDirectoryService::FILTER_LABELS;
+        $reminders = $request->user() === null
+            ? collect()
+            : $reminderService->forUser($request->user());
 
-        return view('bengkel.user-menu', compact('tenants', 'search', 'filter', 'filterLabels', 'accountTenant'));
+        return view('bengkel.user-menu', compact('tenants', 'search', 'filter', 'filterLabels', 'accountTenant', 'reminders'));
     }
 }

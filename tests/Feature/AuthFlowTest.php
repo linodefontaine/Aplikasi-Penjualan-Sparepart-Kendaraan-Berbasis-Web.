@@ -16,8 +16,6 @@ class AuthFlowTest extends TestCase
 
     public function test_tenant_creation_requires_a_main_account_and_converts_it_to_the_owner_account(): void
     {
-        Event::fake([TenantCreated::class]);
-
         $this->post(route('tenant.store'), [
             'tenant_name' => 'Bengkel Satu',
             'subdomain' => 'bengkel-satu',
@@ -42,23 +40,37 @@ class AuthFlowTest extends TestCase
         ]);
         $this->get(route('user.menu'))
             ->assertOk()
-            ->assertSee(route('tenant.create'));
+            ->assertSee(route('tenant.create'))
+            ->assertSee('bg-[#27272A]', false)
+            ->assertSee('bg-[#DC2626]', false)
+            ->assertSee('!text-white', false)
+            ->assertSee('text-zinc-300 hover:!text-white', false)
+            ->assertSee('!text-[#DC2626] hover:!text-[#EF4444]', false)
+            ->assertSee('hover:bg-[#3F3F46] hover:!text-white', false)
+            ->assertSee('text-[#18181B]', false);
 
         $registrationResponse = $this->post(route('tenant.store'), [
             'tenant_name' => 'Bengkel Satu',
             'subdomain' => 'bengkel-satu',
+            'owner_name' => 'Pemilik Satu',
+            'owner_email' => 'pemilik-satu@example.test',
+            'owner_password' => 'password123',
+            'owner_password_confirmation' => 'password123',
+            'phone' => '081234567890',
+            'address' => 'Jalan Merdeka No. 1',
+            'city' => 'Bandung',
             'package' => 'starter',
         ]);
-        $invoice = basename((string) parse_url($registrationResponse->headers->get('Location'), PHP_URL_PATH));
-        $registrationResponse->assertRedirect(route('tenant.checkout.show', ['invoice' => $invoice]));
-        $this->post(route('tenant.checkout.simulate', ['invoice' => $invoice]), [
+        $tenantId = basename((string) parse_url($registrationResponse->headers->get('Location'), PHP_URL_PATH));
+        $registrationResponse->assertRedirect(route('tenant.payment.show', ['tenant' => $tenantId]));
+        $this->post(route('tenant.payment.simulate', ['tenant' => $tenantId]), [
             'payment_method' => 'qris',
         ])->assertRedirect(route('owner.home'));
 
         $this->assertAuthenticated();
         $this->assertDatabaseHas('users', [
             'name' => 'Pemilik Satu',
-            'email' => 'phone-081234567890@accounts.amahay.invalid',
+            'email' => 'pemilik-satu@example.test',
             'phone' => '081234567890',
             'role' => 'Owner',
             'tenant_id' => auth()->user()->tenant_id,
@@ -68,10 +80,13 @@ class AuthFlowTest extends TestCase
         $this->assertSame('Bengkel Satu', $tenant->getAttribute('tenant_name'));
         $this->assertSame('starter', $tenant->getAttribute('package'));
         $this->assertDatabaseHas('domains', [
-            'domain' => 'bengkel-satu.yuma.yume.tech',
+            'domain' => 'bengkel-satu.yumayume.id',
             'tenant_id' => $tenant->getTenantKey(),
         ]);
-        Event::assertDispatched(TenantCreated::class);
+        $profile = $tenant->run(fn () => DB::connection('tenant')->table('workshop_settings')->where('id', 1)->first());
+        $this->assertSame('Bengkel Satu', $profile->workshop_name);
+        $this->assertSame('Pemilik Satu', $profile->owner_name);
+        $this->assertSame('Bandung', $profile->city);
     }
 
     public function test_new_tenant_dashboard_shows_empty_database_values_instead_of_demo_data(): void
@@ -151,8 +166,6 @@ class AuthFlowTest extends TestCase
 
     public function test_registered_tenant_appears_in_customer_search_and_superadmin_list(): void
     {
-        Event::fake([TenantCreated::class]);
-
         $this->createTenantForMainAccount([
             'tenant_name' => 'Bengkel Baru',
             'subdomain' => 'bengkel-baru',
@@ -160,10 +173,10 @@ class AuthFlowTest extends TestCase
         ], 'Pemilik Baru', '081298765432');
 
         $this->actingAs(User::factory()->create(['role' => 'Pelanggan']))
-            ->get(route('user.menu', ['search' => 'bengkel-baru.yuma.yume.tech']))
+            ->get(route('user.menu', ['search' => 'bengkel-baru.yumayume.id']))
             ->assertOk()
             ->assertSee('Bengkel Baru')
-            ->assertSee('bengkel-baru.yuma.yume.tech')
+            ->assertSee('bengkel-baru.yumayume.id')
             ->assertSee('081298765432');
 
         $this->actingAs(User::factory()->create(['role' => 'Super Admin']))
@@ -257,7 +270,7 @@ class AuthFlowTest extends TestCase
             'email' => '08123456789',
             'password' => 'password123',
             'role' => 'user',
-        ])->assertRedirect(route('user.menu'));
+        ])->assertRedirect(route('owner.home'));
 
         $this->assertAuthenticatedAs($user);
         $this->get(route('user.menu'))
@@ -435,6 +448,17 @@ class AuthFlowTest extends TestCase
         ])->assertRedirect(route('user.menu'));
         $this->assertAuthenticatedAs($customer);
 
+        $owner = User::factory()->create([
+            'role' => 'Owner',
+            'password' => 'password123',
+        ]);
+        $this->post(route('login.proses'), [
+            'email' => $owner->email,
+            'password' => 'password123',
+            'role' => 'user',
+        ])->assertRedirect(route('owner.home'));
+        $this->assertAuthenticatedAs($owner);
+
         foreach ([
             ['Kasir', 'owner.kasir'],
             ['Mekanik', 'owner.mekanik'],
@@ -484,7 +508,7 @@ class AuthFlowTest extends TestCase
             'email' => $user->email,
             'password' => 'password123',
             'role' => 'user',
-        ])->assertRedirect(route('user.menu'));
+        ])->assertRedirect(route('owner.home'));
 
         $this->assertAuthenticatedAs($user);
     }
@@ -582,10 +606,18 @@ class AuthFlowTest extends TestCase
             'password_confirmation' => 'password123',
         ])->assertRedirect(route('user.menu'));
 
-        $registrationResponse = $this->post(route('tenant.store'), $tenant);
-        $invoice = basename((string) parse_url($registrationResponse->headers->get('Location'), PHP_URL_PATH));
-        $registrationResponse->assertRedirect(route('tenant.checkout.show', ['invoice' => $invoice]));
-        $this->post(route('tenant.checkout.simulate', ['invoice' => $invoice]), [
+        $registrationResponse = $this->post(route('tenant.store'), array_merge([
+            'owner_name' => $ownerName,
+            'owner_email' => 'owner'.substr($digits, -6).'@example.test',
+            'owner_password' => 'password123',
+            'owner_password_confirmation' => 'password123',
+            'phone' => $digits,
+            'address' => 'Jalan Contoh No. 1',
+            'city' => 'Bandung',
+        ], $tenant));
+        $tenantId = basename((string) parse_url($registrationResponse->headers->get('Location'), PHP_URL_PATH));
+        $registrationResponse->assertRedirect(route('tenant.payment.show', ['tenant' => $tenantId]));
+        $this->post(route('tenant.payment.simulate', ['tenant' => $tenantId]), [
             'payment_method' => 'qris',
         ])->assertRedirect(route('owner.home'));
 

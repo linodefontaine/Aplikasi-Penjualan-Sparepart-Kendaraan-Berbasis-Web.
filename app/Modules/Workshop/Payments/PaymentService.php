@@ -158,7 +158,7 @@ final class PaymentService
             abort(404);
         }
 
-        $attemptExpired = DB::transaction(function () use ($paymentId): bool {
+        $attemptExpired = DB::transaction(function () use ($paymentId, $centralUserId): bool {
             $payment = DB::table('payments')
                 ->where('id', $paymentId)
                 ->lockForUpdate()
@@ -249,9 +249,11 @@ final class PaymentService
         ?int $actorUserId = null,
     ): void
     {
+        abort_unless(config('services.qris.sandbox_enabled'), 404);
+
         if (! in_array($method, DemoPaymentMethods::METHODS, true) || $method === 'qris') {
             throw ValidationException::withMessages([
-                'payment_method' => 'Metode pembayaran demo tidak valid.',
+                'payment_method' => 'Metode pembayaran tidak valid.',
             ]);
         }
 
@@ -305,6 +307,55 @@ final class PaymentService
                 'updated_at' => $now,
             ]);
             DB::table('sales')->where('id', $sale->id)->update([
+                'status' => 'completed',
+                'amount_paid' => $payment->amount,
+                'change_due' => 0,
+                'sold_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }, attempts: 3);
+    }
+
+    public function confirmPendingSalePayment(int $saleId, int $actorUserId): void
+    {
+        DB::transaction(function () use ($saleId, $actorUserId): void {
+            $sale = DB::table('sales')
+                ->where('id', $saleId)
+                ->lockForUpdate()
+                ->first();
+            abort_if($sale === null, 404);
+
+            $payment = DB::table('payments')
+                ->where('sale_id', $saleId)
+                ->orderByDesc('id')
+                ->lockForUpdate()
+                ->first();
+            abort_if($payment === null, 404);
+
+            if ($sale->status === 'completed' && $payment->status === 'completed') {
+                return;
+            }
+
+            if ($sale->status !== 'pending' || $payment->status !== 'pending') {
+                throw ValidationException::withMessages([
+                    'payment' => 'Transaksi tidak lagi menunggu pembayaran.',
+                ]);
+            }
+
+            if (round((float) $sale->total, 2) !== round((float) $payment->amount, 2)) {
+                throw ValidationException::withMessages([
+                    'payment' => 'Nominal pembayaran tidak sesuai dengan total transaksi.',
+                ]);
+            }
+
+            $now = now();
+            $this->deductUndeductedSaleItems($sale, $actorUserId);
+            DB::table('payments')->where('id', $payment->id)->update([
+                'status' => 'completed',
+                'paid_at' => $now,
+                'updated_at' => $now,
+            ]);
+            DB::table('sales')->where('id', $saleId)->update([
                 'status' => 'completed',
                 'amount_paid' => $payment->amount,
                 'change_due' => 0,
@@ -459,7 +510,7 @@ final class PaymentService
                 'reference_type' => 'sale',
                 'reference_id' => $sale->id,
                 'central_user_id' => $centralUserId,
-                'notes' => 'Stok dikurangi saat pembayaran demo dikonfirmasi.',
+                'notes' => 'Stok dikurangi setelah pembayaran dikonfirmasi.',
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);

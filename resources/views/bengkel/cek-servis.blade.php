@@ -7,6 +7,7 @@
     <title>Cek Status Servis - AMAHAY</title>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{{ asset('css/bold-garage.css') }}">
 </head>
 
 <body class="bg-slate-50 text-slate-900 min-h-screen font-sans flex flex-col justify-between">
@@ -17,7 +18,7 @@
             class="border-b border-slate-200 bg-slate-50 backdrop-blur sticky top-0 z-50 flex items-center justify-between gap-2 px-4 py-3 sm:px-6 sm:py-4">
             <div class="flex min-w-0 items-center gap-2 sm:gap-4">
                 <a href="{{ route('user.menu') }}"
-                    class="text-xs bg-white border border-slate-200 px-3 py-1.5 rounded-lg text-slate-500 hover:text-slate-900 transition">
+                    class="text-xs bg-[#27272A] border border-[#3F3F46] px-3 py-1.5 rounded-lg text-zinc-300 hover:!text-white transition">
                     ← Kembali ke Menu
                 </a>
                 <span class="text-sm font-bold text-slate-900 hidden md:inline">Status Pengerjaan Servis</span>
@@ -27,11 +28,11 @@
             <div class="relative">
                 <!-- Tombol Profile -->
                 <button onclick="toggleDropdown()"
-                    class="flex max-w-[45vw] shrink-0 items-center space-x-2 bg-white border border-slate-200 px-3 py-1.5 rounded-full text-xs cursor-pointer hover:border-slate-200 transition focus:outline-none">
-                    <div class="w-6 h-6 bg-amber-600 rounded-full flex items-center justify-center font-bold text-white">
+                    class="flex max-w-[45vw] shrink-0 items-center gap-2 rounded-full border border-[#3F3F46] bg-[#27272A] px-3 py-1.5 text-sm !text-white cursor-pointer transition hover:bg-[#3F3F46] hover:!text-white focus:outline-none">
+                    <div class="w-6 h-6 bg-[#DC2626] rounded-full flex items-center justify-center font-bold text-white">
                         {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</div>
-                    <span class="max-w-[25vw] truncate text-slate-900 font-medium">{{ auth()->user()->name }}</span>
-                    <svg class="w-3 h-3 text-slate-500" fill="none" stroke="currentColor" stroke-width="2"
+                    <span class="max-w-[25vw] truncate text-sm font-medium !text-white">{{ auth()->user()->name }}</span>
+                    <svg class="w-3 h-3 text-[#A1A1AA]" fill="none" stroke="currentColor" stroke-width="2"
                         viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"></path>
                     </svg>
@@ -39,16 +40,16 @@
 
                 <!-- Kotak Menu Dropdown -->
                 <div id="profile-dropdown"
-                    class="absolute right-0 mt-2 w-48 bg-white border border-slate-200 rounded-2xl shadow-xl py-2 hidden z-50 text-xs">
+                    class="absolute right-0 mt-2 w-56 rounded-2xl border border-[#E4E4E7] bg-white py-2 text-sm text-[#18181B] shadow-lg hidden z-50">
                     <div class="px-4 py-2 border-b border-slate-200">
-                        <p class="font-bold text-slate-900">{{ auth()->user()->name }}</p>
-                        <p class="text-[10px] text-slate-500">{{ auth()->user()->phone ?: auth()->user()->email }}</p>
+                        <p class="font-bold text-[#18181B]">{{ auth()->user()->name }}</p>
+                        <p class="text-xs text-[#71717A]">{{ auth()->user()->phone ?: auth()->user()->email }}</p>
                     </div>
                     <a href="{{ route('user.profil.edit') }}"
-                        class="block px-4 py-2 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition">⚙️ Edit
+                        class="block px-4 py-2 text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#18181B] transition">⚙️ Edit
                         Profil & Motor</a>
                     <a href="{{ route('user.riwayat') }}"
-                        class="block px-4 py-2 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition">📜 Riwayat
+                        class="block px-4 py-2 text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#18181B] transition">📜 Riwayat
                         Servis Saya</a>
                     <div class="border-t border-slate-200 my-1"></div>
                     <form action="{{ route('logout') }}" method="POST">
@@ -63,7 +64,7 @@
 
         <nav aria-label="Navigasi konsumen" class="md:hidden flex items-center gap-2 overflow-x-auto border-b border-slate-200 px-4 py-2 text-xs text-slate-500">
             <a href="{{ route('user.menu') }}" class="shrink-0 rounded-lg px-3 py-2 hover:bg-white hover:text-slate-900">Cari Bengkel</a>
-            <a href="{{ route('user.cek.servis') }}" class="shrink-0 rounded-lg bg-white px-3 py-2 text-amber-700">Cek Status</a>
+            <a href="{{ route('user.cek.servis') }}" class="shrink-0 rounded-lg bg-white px-3 py-2 !text-[#DC2626] hover:!text-[#EF4444]">Cek Status</a>
             <a href="{{ route('user.promo') }}" class="shrink-0 rounded-lg px-3 py-2 hover:bg-white hover:text-slate-900">Promo</a>
             <a href="{{ route('user.riwayat') }}" class="shrink-0 rounded-lg px-3 py-2 hover:bg-white hover:text-slate-900">Riwayat</a>
         </nav>
@@ -190,7 +191,7 @@
     <!-- Footer -->
     <footer
         class="border-t border-slate-200 py-4 px-6 text-center text-[11px] text-slate-500 flex justify-between max-w-4xl mx-auto w-full mt-10">
-        <span>© AMAHAY 2026</span>
+        <span>© AMAHAY {{ now()->year }}</span>
         <span>SaaS Manajemen Bengkel & Konsumen Portal</span>
     </footer>
 

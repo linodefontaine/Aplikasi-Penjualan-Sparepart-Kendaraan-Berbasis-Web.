@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Keranjang {{ $tenant->getAttribute('tenant_name') }} - AMAHAY</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{{ asset('css/bold-garage.css') }}">
 </head>
 <body class="min-h-screen bg-slate-50 font-sans text-slate-900">
     @php
@@ -18,11 +19,11 @@
     <header class="border-b border-slate-200 bg-white px-4 py-4 sm:px-6 shadow-sm">
         <div class="mx-auto flex max-w-5xl items-center justify-between gap-4">
             <div>
-                <a href="{{ route('user.bengkel.katalog', ['id' => $tenant->getTenantKey()]) }}" class="text-[11px] text-amber-700 hover:text-amber-700">← Kembali ke katalog</a>
+                <a href="{{ route('user.bengkel.katalog', ['id' => $tenant->getTenantKey()]) }}" class="inline-flex rounded-lg border border-[#3F3F46] bg-[#27272A] px-3 py-1.5 text-xs text-zinc-300 hover:!text-white">← Kembali ke katalog</a>
                 <h1 class="mt-1 text-base font-bold text-slate-900">Keranjang Bengkel</h1>
                 <p class="mt-1 text-xs text-slate-500">{{ $tenant->getAttribute('tenant_name') }} · {{ $cartItemCount }} barang</p>
             </div>
-            <a href="{{ route('user.bengkel.detail', ['id' => $tenant->getTenantKey()]) }}" class="rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-600 transition hover:border-amber-500 hover:text-slate-900">Detail bengkel</a>
+            <a href="{{ route('user.bengkel.detail', ['id' => $tenant->getTenantKey()]) }}" class="rounded-lg border border-[#3F3F46] bg-[#27272A] px-3 py-2 text-xs text-zinc-300 transition hover:border-[#52525B] hover:!text-white">Detail bengkel</a>
         </div>
     </header>
 

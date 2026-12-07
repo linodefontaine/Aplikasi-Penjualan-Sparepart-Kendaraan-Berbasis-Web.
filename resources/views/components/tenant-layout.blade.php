@@ -79,7 +79,7 @@
     :title="$title"
     brandName="AMAHAY"
     brandSubtitle="Bengkel & POS System"
-    accent="blue"
+    accent="red"
     :headerTitle="$headerTitle"
     :headerSubtitle="$headerSubtitle"
     :navItems="$navItems"

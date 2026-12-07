@@ -10,25 +10,25 @@
 
     <!-- 4 Kartu Metrik Utama -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <div class="bg-white border border-slate-200 p-5 rounded-2xl shadow-sm space-y-2">
-            <p class="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Total Tenant Terdaftar</p>
-            <h3 class="text-2xl font-bold text-slate-900">{{ $tenantCount }} Bengkel</h3>
-            <p class="text-[11px] text-slate-500 font-medium">{{ $activeTenantCount }} tenant aktif</p>
+        <div class="bg-[#18181B] border border-[#D97706]/30 p-6 rounded-2xl shadow-sm space-y-2">
+            <p class="text-[10px] uppercase font-bold text-[#A1A1AA] tracking-wider">Total Tenant Terdaftar</p>
+            <h3 class="text-2xl font-bold text-[#D97706]">{{ $tenantCount }} Bengkel</h3>
+            <p class="text-[11px] text-[#A1A1AA] font-medium">{{ $activeTenantCount }} tenant aktif</p>
         </div>
-        <div class="bg-white border border-slate-200 p-5 rounded-2xl shadow-sm space-y-2">
-            <p class="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Omset Tenant Bulan Ini</p>
-            <h3 class="text-2xl font-bold text-emerald-700">Rp {{ number_format($monthlyRevenue, 0, ',', '.') }}</h3>
-            <p class="text-[11px] text-emerald-700 font-medium">Dari transaksi selesai di database tenant</p>
+        <div class="bg-[#18181B] border border-[#D97706]/30 p-6 rounded-2xl shadow-sm space-y-2">
+            <p class="text-[10px] uppercase font-bold text-[#A1A1AA] tracking-wider">Omset Tenant Bulan Ini</p>
+            <h3 class="text-2xl font-bold text-[#D97706]">Rp {{ number_format($monthlyRevenue, 0, ',', '.') }}</h3>
+            <p class="text-[11px] text-[#A1A1AA] font-medium">Dari transaksi selesai di database tenant</p>
         </div>
-        <div class="bg-white border border-slate-200 p-5 rounded-2xl shadow-sm space-y-2">
-            <p class="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Servis Bulan Ini</p>
-            <h3 class="text-2xl font-bold text-slate-900">{{ number_format($monthlyWorkOrderCount) }} Servis</h3>
-            <p class="text-[11px] text-slate-500 font-medium">{{ number_format($monthlyInvoiceCount) }} nota selesai · {{ $monthLabel }}</p>
+        <div class="bg-[#18181B] border border-[#D97706]/30 p-6 rounded-2xl shadow-sm space-y-2">
+            <p class="text-[10px] uppercase font-bold text-[#A1A1AA] tracking-wider">Servis Bulan Ini</p>
+            <h3 class="text-2xl font-bold text-[#D97706]">{{ number_format($monthlyWorkOrderCount) }} Servis</h3>
+            <p class="text-[11px] text-[#A1A1AA] font-medium">{{ number_format($monthlyInvoiceCount) }} nota selesai · {{ $monthLabel }}</p>
         </div>
-        <div class="bg-white border border-slate-200 p-5 rounded-2xl shadow-sm space-y-2">
-            <p class="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Pemantauan Server</p>
-            <h3 class="text-2xl font-bold text-amber-700">Tidak diukur</h3>
-            <p class="text-[11px] text-slate-500 font-medium">Pemantauan uptime belum dikonfigurasi.</p>
+        <div class="bg-[#18181B] border border-[#D97706]/30 p-6 rounded-2xl shadow-sm space-y-2">
+            <p class="text-[10px] uppercase font-bold text-[#A1A1AA] tracking-wider">Pemantauan Server</p>
+            <h3 class="text-2xl font-bold text-[#D97706]">Tidak diukur</h3>
+            <p class="text-[11px] text-[#A1A1AA] font-medium">Pemantauan uptime belum dikonfigurasi.</p>
         </div>
     </div>
 

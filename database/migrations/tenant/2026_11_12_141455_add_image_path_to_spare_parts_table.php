@@ -11,9 +11,11 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('spare_parts', function (Blueprint $table) {
-            $table->string('image_path')->nullable();
-        });
+        if (! Schema::hasColumn('spare_parts', 'image_path')) {
+            Schema::table('spare_parts', function (Blueprint $table) {
+                $table->string('image_path')->nullable();
+            });
+        }
     }
 
     /**
@@ -21,8 +23,10 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('spare_parts', function (Blueprint $table) {
-            $table->dropColumn('image_path');
-        });
+        if (Schema::hasColumn('spare_parts', 'image_path')) {
+            Schema::table('spare_parts', function (Blueprint $table) {
+                $table->dropColumn('image_path');
+            });
+        }
     }
 };

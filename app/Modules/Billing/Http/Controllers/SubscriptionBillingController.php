@@ -38,11 +38,14 @@ class SubscriptionBillingController extends Controller
             'tenant' => $tenant,
             'invoice' => $invoice,
             'domain' => $tenant->domains->first()?->getAttribute('domain'),
+            'sandboxEnabled' => (bool) config('services.qris.sandbox_enabled'),
         ]);
     }
 
     public function simulateRegistrationPayment(Request $request, string $tenantId): RedirectResponse
     {
+        abort_unless(config('services.qris.sandbox_enabled'), 404);
+
         $validated = $request->validate([
             'payment_method' => ['required', Rule::in(['qris', 'va_bca', 'va_bri', 'va_mandiri'])],
         ]);
@@ -99,7 +102,7 @@ class SubscriptionBillingController extends Controller
             ]);
         });
 
-        return redirect()->route('owner.home')->with('success', 'Pembayaran berhasil disimulasikan. Bengkel Anda telah aktif.');
+        return redirect()->route('owner.home')->with('success', 'Konfirmasi pembayaran berhasil dicatat. Bengkel Anda telah aktif.');
     }
 
     public function checkout(Request $request, string $invoice): View|RedirectResponse
@@ -119,11 +122,14 @@ class SubscriptionBillingController extends Controller
         return view('tenant.checkout-langganan', [
             'tenant' => $tenant,
             'invoice' => $subscriptionInvoice,
+            'sandboxEnabled' => (bool) config('services.qris.sandbox_enabled'),
         ]);
     }
 
     public function simulate(Request $request, string $invoice): RedirectResponse
     {
+        abort_unless(config('services.qris.sandbox_enabled'), 404);
+
         $validated = $request->validate([
             'payment_method' => ['required', Rule::in(['qris', 'virtual_account'])],
         ]);
@@ -164,7 +170,7 @@ class SubscriptionBillingController extends Controller
             ]);
         });
 
-        return redirect()->route('owner.home')->with('success', 'Pembayaran langganan berhasil disimulasikan.');
+        return redirect()->route('owner.home')->with('success', 'Konfirmasi pembayaran langganan berhasil dicatat.');
     }
 
     public function index(Request $request, TenantPackageCatalog $packageCatalog): View

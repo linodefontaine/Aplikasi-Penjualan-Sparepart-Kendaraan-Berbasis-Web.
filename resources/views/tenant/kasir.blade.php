@@ -65,7 +65,7 @@
                 <h2 class="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-3">Selesaikan Transaksi</h2>
                 <label class="block space-y-1 text-[10px] text-slate-500">
                     <span>Pelanggan (opsional)</span>
-                    <select name="customer_id" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none">
+                    <select id="checkout-customer" name="customer_id" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none">
                         <option value="">Pelanggan umum</option>
                         @foreach ($customers as $customer)
                             <option value="{{ $customer->id }}" @selected(old('customer_id') == $customer->id)>{{ $customer->name }}{{ $customer->phone ? ' · '.$customer->phone : '' }}</option>
@@ -73,16 +73,33 @@
                     </select>
                 </label>
                 <label class="block space-y-1 text-[10px] text-slate-500">
+                    <span>Kendaraan (untuk pengingat servis)</span>
+                    <select id="checkout-vehicle" name="vehicle_id" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none">
+                        <option value="">Tanpa kendaraan</option>
+                        @foreach ($vehicles as $vehicle)
+                            <option value="{{ $vehicle->id }}" data-customer-id="{{ $vehicle->customer_id }}" data-odometer="{{ $vehicle->odometer }}" @selected(old('vehicle_id') == $vehicle->id)>
+                                {{ $vehicle->license_plate }} · {{ $vehicle->brand }} {{ $vehicle->model }} ({{ $vehicle->customer_name }})
+                            </option>
+                        @endforeach
+                    </select>
+                </label>
+                <label class="block space-y-1 text-[10px] text-slate-500">
+                    <span>Odometer saat servis (km)</span>
+                    <input id="checkout-odometer" type="number" name="odometer" min="0" value="{{ old('odometer') }}" placeholder="Mengikuti catatan kendaraan" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none">
+                </label>
+                <label class="block space-y-1 text-[10px] text-slate-500">
                     <span>Metode pembayaran</span>
                     <select id="payment-method" name="payment_method" required class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none">
                         <option value="cash" @selected(old('payment_method', 'cash') === 'cash')>Tunai</option>
                         <option value="transfer" @selected(old('payment_method') === 'transfer')>Transfer bank (konfirmasi kasir)</option>
-                        <option value="qris" @selected(old('payment_method') === 'qris')>QRIS Demo</option>
-                        <option value="va_bca" @selected(old('payment_method') === 'va_bca')>Virtual Account BCA</option>
-                        <option value="va_bri" @selected(old('payment_method') === 'va_bri')>Virtual Account BRI</option>
-                        <option value="va_bni" @selected(old('payment_method') === 'va_bni')>Virtual Account BNI</option>
-                        <option value="va_mandiri" @selected(old('payment_method') === 'va_mandiri')>Virtual Account Mandiri</option>
-                        <option value="ewallet" @selected(old('payment_method') === 'ewallet')>E-wallet Demo</option>
+                        @if ($sandboxEnabled)
+                            <option value="qris" @selected(old('payment_method') === 'qris')>QRIS</option>
+                            <option value="va_bca" @selected(old('payment_method') === 'va_bca')>Virtual Account BCA</option>
+                            <option value="va_bri" @selected(old('payment_method') === 'va_bri')>Virtual Account BRI</option>
+                            <option value="va_bni" @selected(old('payment_method') === 'va_bni')>Virtual Account BNI</option>
+                            <option value="va_mandiri" @selected(old('payment_method') === 'va_mandiri')>Virtual Account Mandiri</option>
+                            <option value="ewallet" @selected(old('payment_method') === 'ewallet')>E-wallet</option>
+                        @endif
                     </select>
                 </label>
                 <label id="bank-code-field" hidden class="space-y-1 text-[10px] text-slate-500">
@@ -114,7 +131,7 @@
                             <p class="text-xs font-bold text-slate-900">{{ $sale->customer_name ?: 'Pelanggan umum' }}</p>
                             <p class="text-[10px] text-slate-500">{{ $sale->sold_at ? \Illuminate\Support\Carbon::parse($sale->sold_at)->format('d M Y H:i') : 'Belum dibayar' }}</p>
                             <p class="text-sm font-bold text-emerald-700">Rp {{ number_format($sale->total, 0, ',', '.') }}</p>
-                            @if ($sale->payment_status === 'pending')
+                            @if ($sale->payment_status === 'pending' && in_array($sale->payment_method, ['qris', 'va_bca', 'va_bri', 'va_bni', 'va_mandiri', 'ewallet'], true))
                                 <a href="{{ route('owner.kasir.payment.show', ['invoice' => $sale->invoice_number]) }}" class="inline-flex rounded-lg bg-blue-50 px-3 py-2 text-[10px] font-semibold text-blue-700 ring-1 ring-blue-500/30 hover:bg-blue-100 transition">Proses Pembayaran / Buka Halaman Bayar</a>
                             @endif
                         </article>
@@ -159,7 +176,16 @@
                         @if ($order->delivery_address)
                             <p>Alamat: {{ $order->delivery_address }}</p>
                         @endif
-                        <p>Metode pembayaran: {{ ['cash' => 'Tunai', 'bank_transfer' => 'Transfer bank', 'qris' => 'QRIS', 'e_wallet' => 'E-wallet'][$order->payment_method] ?? $order->payment_method }}</p>
+                        <p>Metode pembayaran: {{ [
+                            'bank_transfer' => 'Transfer bank',
+                            'e_wallet' => 'E-wallet',
+                            'qris' => 'QRIS',
+                            'va_bca' => 'Virtual Account BCA',
+                            'va_bri' => 'Virtual Account BRI',
+                            'va_bni' => 'Virtual Account BNI',
+                            'va_mandiri' => 'Virtual Account Mandiri',
+                            'cash' => 'Tunai / Kasir',
+                        ][$order->payment_method] ?? $order->payment_method }}</p>
                         <p class="pt-1 text-sm font-bold text-emerald-700">Total Rp {{ number_format($order->total, 0, ',', '.') }}</p>
                     </div>
 
@@ -175,6 +201,65 @@
             @empty
                 <p class="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-8 text-center text-xs text-slate-500 xl:col-span-2">
                     Belum ada pesanan sparepart dari konsumen.
+                </p>
+            @endforelse
+        </div>
+    </section>
+
+    <section class="space-y-4 border-t border-slate-200 pt-6">
+        <div>
+            <h2 class="text-sm font-bold text-slate-900">Tagihan Menunggu Pembayaran</h2>
+            <p class="mt-1 text-xs text-slate-500">Pastikan pembayaran telah diterima sebelum mengonfirmasi. Stok sparepart diperbarui dalam transaksi yang sama.</p>
+        </div>
+        <div class="grid gap-4 xl:grid-cols-2">
+            @forelse ($pendingInvoices as $invoice)
+                <article class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <div class="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                            <p class="font-mono text-xs font-bold text-blue-700">{{ $invoice->invoice_number }}</p>
+                            <p class="mt-1 text-xs font-semibold text-slate-900">{{ $invoice->customer_name ?: 'Pelanggan umum' }}</p>
+                            @if ($invoice->work_order_number)
+                                <p class="mt-1 text-xs text-slate-500">Work Order {{ $invoice->work_order_number }}</p>
+                            @endif
+                        </div>
+                        <span class="rounded-lg bg-amber-50 px-2 py-1 text-xs font-medium text-amber-700">Menunggu pembayaran</span>
+                    </div>
+
+                    <div class="space-y-2 border-y border-slate-200 py-3 text-xs">
+                        @forelse ($pendingInvoiceItems->get($invoice->id, collect()) as $item)
+                            <div class="flex justify-between gap-3 text-slate-600">
+                                <span>{{ $item->item_name }} × {{ number_format($item->quantity, 0, ',', '.') }}</span>
+                                <span class="shrink-0">Rp {{ number_format($item->subtotal, 0, ',', '.') }}</span>
+                            </div>
+                        @empty
+                            <p class="text-slate-500">Tidak ada rincian item tersimpan.</p>
+                        @endforelse
+                    </div>
+
+                    <div class="flex items-center justify-between gap-3 text-xs">
+                        <span class="text-slate-500">Metode: {{ [
+                            'qris' => 'QRIS',
+                            'va_bca' => 'Virtual Account BCA',
+                            'va_bri' => 'Virtual Account BRI',
+                            'va_bni' => 'Virtual Account BNI',
+                            'va_mandiri' => 'Virtual Account Mandiri',
+                            'ewallet' => 'E-wallet',
+                            'cash' => 'Tunai',
+                            'transfer' => 'Transfer bank',
+                        ][$invoice->payment_method] ?? $invoice->payment_method }}</span>
+                        <strong class="text-sm text-slate-900">Rp {{ number_format($invoice->total, 0, ',', '.') }}</strong>
+                    </div>
+
+                    <form method="POST" action="{{ route('owner.kasir.pending-payment.confirm', ['sale' => $invoice->id]) }}">
+                        @csrf
+                        <button type="submit" class="w-full rounded-xl bg-[#DC2626] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#B91C1C]">
+                            Konfirmasi pembayaran diterima
+                        </button>
+                    </form>
+                </article>
+            @empty
+                <p class="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-8 text-center text-xs text-slate-500 xl:col-span-2">
+                    Tidak ada tagihan servis atau transaksi kasir yang menunggu pembayaran.
                 </p>
             @endforelse
         </div>
@@ -196,6 +281,9 @@
                 }
 
                 const method = document.getElementById('payment-method');
+                const customer = document.getElementById('checkout-customer');
+                const vehicle = document.getElementById('checkout-vehicle');
+                const odometer = document.getElementById('checkout-odometer');
                 const amount = document.getElementById('amount-paid');
                 const amountField = document.getElementById('amount-paid-field');
                 const bankField = document.getElementById('bank-code-field');
@@ -217,15 +305,36 @@
                         ? 'Proses Pembayaran / Buka Halaman Bayar'
                         : 'Simpan & Catat Pembayaran';
                     help.textContent = isQris
-                        ? 'QRIS demo membuat invoice menunggu pembayaran dan tidak menerima uang sungguhan.'
+                            ? 'Invoice QRIS akan menunggu konfirmasi pembayaran.'
                         : method.value.startsWith('va_')
-                            ? 'Invoice akan dibuat sebagai belum dibayar; nomor VA demo tersedia di halaman bayar.'
+                                ? 'Invoice akan menunggu pembayaran; nomor Virtual Account tersedia di halaman tagihan.'
                             : method.value === 'ewallet'
-                                ? 'Invoice akan menunggu simulasi pembayaran e-wallet di halaman checkout.'
+                                    ? 'Invoice e-wallet menunggu konfirmasi dari penyedia pembayaran.'
                                 : isTransfer
                                     ? 'Pilih bank dan catat pembayaran setelah transfer terverifikasi oleh kasir.'
                                     : 'Total dihitung ulang dari katalog. Pembayaran tunai dapat menyertakan uang kembalian.';
                 };
+
+                const filterVehicles = () => {
+                    const customerId = customer.value;
+                    Array.from(vehicle.options).forEach((option) => {
+                        if (!option.value) {
+                            option.hidden = false;
+                            return;
+                        }
+                        option.hidden = customerId === '' || option.dataset.customerId !== customerId;
+                    });
+                    if (vehicle.selectedOptions[0]?.hidden) {
+                        vehicle.value = '';
+                        odometer.value = '';
+                    }
+                };
+                customer.addEventListener('change', filterVehicles);
+                vehicle.addEventListener('change', () => {
+                    const selected = vehicle.selectedOptions[0];
+                    odometer.value = selected?.value ? selected.dataset.odometer : '';
+                });
+                filterVehicles();
 
                 method.addEventListener('change', updatePaymentFields);
                 updatePaymentFields();

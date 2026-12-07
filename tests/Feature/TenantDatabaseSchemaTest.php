@@ -67,15 +67,26 @@ class TenantDatabaseSchemaTest extends TestCase
                 'checkout_idempotency_key',
                 'checkout_payload_hash',
                 'customer_id',
+                'vehicle_id',
                 'cashier_id',
                 'total',
                 'amount_paid',
+                'odometer',
             ]));
             $this->assertTrue($schema->hasColumns('service_reminders', [
                 'customer_id',
+                'user_id',
                 'vehicle_id',
+                'work_order_id',
+                'service_id',
+                'service_type',
+                'last_service_date',
+                'last_odometer',
+                'next_service_date',
+                'next_odometer_target',
                 'due_date',
                 'status',
+                'notes',
                 'sent_at',
             ]));
         } finally {

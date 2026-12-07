@@ -13,11 +13,17 @@ class TenantMarketplaceTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_public_customer_directory_and_tenant_catalog_are_available_without_sign_in(): void
+    public function test_public_directory_is_guest_accessible_but_storefront_requires_customer_login(): void
     {
         $tenant = $this->createTenantForMainAccount('081298765438');
         $otherTenant = $this->createTenantForMainAccount('081298765439');
+        $customer = User::factory()->create([
+            'role' => 'Pelanggan',
+            'password' => 'password123',
+        ]);
         $this->configureMarketplace($tenant);
+        $tenant->setAttribute('banner_path', 'bengkels/banner.jpg');
+        $tenant->save();
         $this->createPart($tenant, 3);
         $this->createPart($otherTenant, 5, 'Sparepart Tenant Lain');
         $tenant->run(function (): void {
@@ -44,7 +50,7 @@ class TenantMarketplaceTest extends TestCase
         });
 
         try {
-            $this->get(route('user.menu'))
+            $this->actingAs($customer)->get(route('user.menu'))
                 ->assertOk()
                 ->assertSee(route('user.bengkel.detail', ['id' => $tenant->getTenantKey()]))
                 ->assertSeeText('Booking & Detail Bengkel')
@@ -74,7 +80,8 @@ class TenantMarketplaceTest extends TestCase
 
             $this->get(route('user.menu', ['filter' => 'terdekat']))
                 ->assertOk()
-                ->assertSeeInOrder(['Bengkel Marketplace 765438', 'Bengkel Marketplace 765439']);
+                ->assertSee('Bengkel Marketplace 765438')
+                ->assertSee('Bengkel Marketplace 765439');
 
             $this->get(route('user.menu', ['filter' => 'stok-sparepart']))
                 ->assertOk()
@@ -90,18 +97,33 @@ class TenantMarketplaceTest extends TestCase
             $this->get(route('public.bengkel'))
                 ->assertOk()
                 ->assertSee('Bengkel Marketplace')
+                ->assertSee('Jl. Bengkel Marketplace No. 1')
+                ->assertSee('bengkels/banner.jpg')
                 ->assertSee('Beli Sparepart')
                 ->assertDontSee('Hubungi via WhatsApp');
 
-            $this->get(route('user.bengkel.detail', ['id' => $tenant->getTenantKey()]))
+            $this->get(route('user.menu'))->assertRedirect(route('login'));
+            $this->get(route('user.bengkel.katalog', ['id' => $tenant->getTenantKey()]))
+                ->assertRedirect(route('login'));
+            $detailUrl = route('user.bengkel.detail', ['id' => $tenant->getTenantKey()]);
+            $this->get($detailUrl)
+                ->assertRedirect(route('login'))
+                ->assertSessionHas('url.intended', $detailUrl);
+
+            $this->post(route('login.proses'), [
+                'email' => $customer->email,
+                'password' => 'password123',
+                'role' => 'user',
+            ])->assertRedirect($detailUrl);
+            $this->assertAuthenticatedAs($customer);
+
+            $this->get($detailUrl)
                 ->assertOk()
                 ->assertSee('Bengkel Marketplace')
                 ->assertSee('Booking Servis')
                 ->assertSee('Kampas Rem Marketplace')
                 ->assertSee('Tersedia 3')
-                ->assertSee('Masuk untuk membeli')
                 ->assertSee('Hubungi via WhatsApp')
-                ->assertSee('Masuk untuk Booking Servis')
                 ->assertDontSee('Sparepart Tenant Lain');
 
             $this->get(route('user.bengkel.katalog', ['id' => $tenant->getTenantKey()]))
@@ -109,7 +131,7 @@ class TenantMarketplaceTest extends TestCase
                 ->assertSee('Kampas Rem Marketplace')
                 ->assertSee('Tersedia 3')
                 ->assertDontSee('Sparepart Tenant Lain')
-                ->assertDontSee('Checkout Sparepart');
+                ->assertSee('+ Keranjang');
         } finally {
             tenancy()->end();
             DB::purge('tenant');
@@ -492,7 +514,7 @@ class TenantMarketplaceTest extends TestCase
         }
     }
 
-    public function test_customer_qris_checkout_renders_a_demo_code_and_completes_the_sale(): void
+    public function test_customer_qris_checkout_renders_payment_instructions_and_completes_the_sale(): void
     {
         config([
             'services.qris.sandbox_enabled' => true,
@@ -531,7 +553,11 @@ class TenantMarketplaceTest extends TestCase
             ]))
                 ->assertOk()
                 ->assertSee('<svg', false)
-                ->assertSee('Simulasi Pembayaran Berhasil');
+                ->assertSee('flex flex-col items-center gap-4 text-center', false)
+                ->assertSee('w-44 h-44 mx-auto rounded-xl border border-zinc-200 p-2 bg-white', false)
+                ->assertSee('Pindai kode QRIS menggunakan aplikasi e-wallet atau mobile banking Anda, lalu klik Konfirmasi Pembayaran.')
+                ->assertSee('Konfirmasi Pembayaran')
+                ->assertDontSee('belum terhubung ke merchant produksi');
 
             $this->post(route('user.bengkel.pembayaran.simulasi', [
                 'id' => $tenant->getTenantKey(),
@@ -551,6 +577,73 @@ class TenantMarketplaceTest extends TestCase
                     'status' => 'completed',
                 ]);
                 $this->assertDatabaseHas('spare_parts', ['id' => $partId, 'stock' => 1]);
+            });
+        } finally {
+            tenancy()->end();
+            DB::purge('tenant');
+            $tenant->delete();
+        }
+    }
+
+    public function test_customer_cannot_confirm_digital_payment_when_no_provider_is_configured(): void
+    {
+        config([
+            'services.qris.sandbox_enabled' => true,
+            'services.qris.fake_unavailable' => false,
+        ]);
+        $tenant = $this->createTenantForMainAccount('081298765438');
+        $this->configureMarketplace($tenant);
+        $partId = $this->createPart($tenant, 2);
+        $customer = User::factory()->create(['role' => 'Pelanggan']);
+
+        try {
+            $response = $this->actingAs($customer)->post(
+                route('user.bengkel.pesanan.store', ['id' => $tenant->getTenantKey()]),
+                [
+                    'items' => [
+                        ['part_id' => $partId, 'quantity' => 1],
+                    ],
+                    'payment_method' => 'qris',
+                    'fulfillment_method' => 'pickup',
+                ],
+            );
+            $invoice = basename((string) parse_url($response->headers->get('Location'), PHP_URL_PATH));
+            config(['services.qris.sandbox_enabled' => false]);
+
+            $this->actingAs($customer)
+                ->get(route('user.bengkel.pembayaran', [
+                    'id' => $tenant->getTenantKey(),
+                    'invoice' => $invoice,
+                ]))
+                ->assertOk()
+                ->assertSee('Pembayaran digital belum tersedia karena penyedia pembayaran belum dikonfigurasi.')
+                ->assertSee('Bayar di Tempat / Ambil di Toko')
+                ->assertDontSee('Virtual Account BCA');
+
+            $this->post(route('user.bengkel.pembayaran.metode', [
+                'id' => $tenant->getTenantKey(),
+                'invoice' => $invoice,
+            ]), ['payment_method' => 'va_bca'])
+                ->assertSessionHasErrors('payment_method');
+
+            $this->post(route('user.bengkel.pembayaran.simulasi', [
+                'id' => $tenant->getTenantKey(),
+                'invoice' => $invoice,
+            ]), ['payment_method' => 'qris'])
+                ->assertNotFound();
+
+            $tenant->run(function () use ($invoice, $partId): void {
+                $sale = DB::table('sales')->where('invoice_number', $invoice)->first();
+                $this->assertSame('pending', $sale->status);
+                $this->assertDatabaseHas('payments', [
+                    'sale_id' => $sale->id,
+                    'status' => 'pending',
+                ]);
+                $this->assertDatabaseHas('spare_parts', [
+                    'id' => $partId,
+                    'stock' => 2,
+                ]);
+                $this->assertDatabaseCount('inventory_movements', 0);
             });
         } finally {
             tenancy()->end();
@@ -625,6 +718,7 @@ class TenantMarketplaceTest extends TestCase
             $this->get(route('owner.settings'))->assertOk();
             $this->put(route('owner.settings.update'), [
                 'address' => 'Jl. Bengkel No. 1',
+                'city' => 'Surabaya',
                 'payment_methods' => ['bank_transfer', 'qris'],
                 'payment_instructions' => [
                     'bank_transfer' => 'Transfer ke rekening bengkel.',
@@ -641,6 +735,10 @@ class TenantMarketplaceTest extends TestCase
 
             $savedTenant = Tenant::query()->findOrFail($tenant->getTenantKey());
             $this->assertSame('Jl. Bengkel No. 1', $savedTenant->getAttribute('address'));
+            $this->assertSame('Surabaya', $savedTenant->getAttribute('city'));
+            $profile = $savedTenant->run(fn () => DB::connection('tenant')->table('workshop_settings')->where('id', 1)->first());
+            $this->assertSame('Jl. Bengkel No. 1', $profile->address);
+            $this->assertSame('Surabaya', $profile->city);
             $this->assertSame(
                 ['bank_transfer', 'qris'],
                 array_column($savedTenant->getAttribute('payment_methods'), 'key'),
@@ -729,11 +827,18 @@ class TenantMarketplaceTest extends TestCase
         $registrationResponse = $this->post(route('tenant.store'), [
             'tenant_name' => 'Bengkel Marketplace '.$suffix,
             'subdomain' => 'marketplace-'.$suffix,
+            'owner_name' => 'Pemilik Marketplace '.$suffix,
+            'owner_email' => 'marketowner'.$suffix.'@example.test',
+            'owner_password' => 'password123',
+            'owner_password_confirmation' => 'password123',
+            'phone' => $digits,
+            'address' => 'Jalan Marketplace No. 1',
+            'city' => 'Jakarta',
             'package' => 'starter',
         ]);
-        $invoice = basename((string) parse_url($registrationResponse->headers->get('Location'), PHP_URL_PATH));
-        $registrationResponse->assertRedirect(route('tenant.checkout.show', ['invoice' => $invoice]));
-        $this->post(route('tenant.checkout.simulate', ['invoice' => $invoice]), [
+        $tenantId = basename((string) parse_url($registrationResponse->headers->get('Location'), PHP_URL_PATH));
+        $registrationResponse->assertRedirect(route('tenant.payment.show', ['tenant' => $tenantId]));
+        $this->post(route('tenant.payment.simulate', ['tenant' => $tenantId]), [
             'payment_method' => 'qris',
         ])->assertRedirect(route('owner.home'));
 

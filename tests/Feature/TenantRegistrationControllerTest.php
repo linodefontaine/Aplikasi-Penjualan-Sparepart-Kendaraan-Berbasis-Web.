@@ -76,12 +76,33 @@ class TenantRegistrationControllerTest extends TestCase
             ->assertSee('← Kembali ke Manajemen Tenant');
     }
 
+    public function test_legacy_tenant_domains_are_rewritten_to_the_new_base_domain(): void
+    {
+        $tenant = Tenant::create(['tenant_name' => 'Bengkel Domain Lama']);
+        $tenant->createDomain('bengkel-domain-lama.yuma.yume.tech');
+
+        try {
+            $migration = require database_path('migrations/2026_12_09_000001_update_legacy_tenant_domains.php');
+            $migration->up();
+
+            $this->assertDatabaseHas('domains', [
+                'domain' => 'bengkel-domain-lama.yumayume.id',
+                'tenant_id' => $tenant->getTenantKey(),
+            ]);
+            $this->assertDatabaseMissing('domains', [
+                'domain' => 'bengkel-domain-lama.yuma.yume.tech',
+            ]);
+        } finally {
+            $tenant->delete();
+        }
+    }
+
     public function test_authenticated_main_account_can_create_a_tenant_and_becomes_its_owner(): void
     {
-        Event::fake([TenantCreated::class]);
         $customer = User::factory()->create([
             'name' => 'Pemilik Akun',
             'phone' => '08123456789',
+            'email' => 'akun-utama@example.test',
             'role' => 'Pelanggan',
             'password' => 'password123',
         ]);
@@ -91,6 +112,10 @@ class TenantRegistrationControllerTest extends TestCase
             ->assertOk()
             ->assertSee('Daftarkan Tenant Bengkel')
             ->assertSee('Pemilik Akun')
+            ->assertSee('Email Owner')
+            ->assertSee('Password Owner')
+            ->assertSee('Alamat Lengkap Bengkel')
+            ->assertSee('Kota / Kabupaten')
             ->assertSee('Lanjut ke Pembayaran')
             ->assertSeeInOrder([
                 'Starter Tenant — Rp 149rb / bln',
@@ -104,6 +129,13 @@ class TenantRegistrationControllerTest extends TestCase
         $registrationResponse = $this->post(route('tenant.store'), [
             'tenant_name' => 'Bengkel Utama',
             'subdomain' => 'bengkel-utama',
+            'owner_name' => 'Pemilik Akun',
+            'owner_email' => 'pemilik-utama@example.test',
+            'owner_password' => 'password123',
+            'owner_password_confirmation' => 'password123',
+            'phone' => '08123456789',
+            'address' => 'Jalan Utama No. 10',
+            'city' => 'Bandung',
             'package' => 'starter',
         ]);
         $tenant = Tenant::query()->firstOrFail();
@@ -114,13 +146,17 @@ class TenantRegistrationControllerTest extends TestCase
         $this->assertSame('pending', $tenant->getAttribute('status'));
         $this->assertDatabaseHas('users', [
             'id' => $customer->id,
-            'role' => 'Pelanggan',
+            'role' => 'Owner',
             'tenant_id' => $tenant->getTenantKey(),
+            'name' => 'Pemilik Akun',
+            'email' => 'pemilik-utama@example.test',
         ]);
+        $this->assertSame('Jalan Utama No. 10', $tenant->getAttribute('address'));
+        $this->assertSame('Bandung', $tenant->getAttribute('city'));
         $this->get(route('tenant.payment.show', ['tenant' => $tenant->getTenantKey()]))
             ->assertOk()
             ->assertSee('Bengkel Utama')
-            ->assertSee('bengkel-utama.yuma.yume.tech')
+            ->assertSee('bengkel-utama.yumayume.id')
             ->assertSee('Starter Tenant')
             ->assertSee('Rp 149.000')
             ->assertSee($invoice)
@@ -137,7 +173,7 @@ class TenantRegistrationControllerTest extends TestCase
                 'payment_method' => 'bank-transfer',
             ])
             ->assertSessionHasErrors('payment_method');
-        $this->assertSame('Pelanggan', $customer->fresh()->role);
+        $this->assertSame('Owner', $customer->fresh()->role);
         $this->assertSame('pending', $tenant->fresh()->getAttribute('status'));
         $this->actingAs(User::factory()->create(['role' => 'Super Admin']))
             ->get(route('superadmin.tenant'))
@@ -147,16 +183,16 @@ class TenantRegistrationControllerTest extends TestCase
 
         $this->assertSame('starter', $tenant->getAttribute('package'));
         $this->assertDatabaseHas('domains', [
-            'domain' => 'bengkel-utama.yuma.yume.tech',
+            'domain' => 'bengkel-utama.yumayume.id',
             'tenant_id' => $tenant->getTenantKey(),
         ]);
         $this->get(route('tenant.create'))
-            ->assertRedirect(route('tenant.payment.show', ['tenant' => $tenant->getTenantKey()]));
+            ->assertRedirect(route('tenant.checkout.show', ['invoice' => $invoice]));
         $this->post(route('tenant.payment.simulate', ['tenant' => $tenant->getTenantKey()]), [
             'payment_method' => 'va_bca',
         ])
             ->assertRedirect(route('owner.home'))
-            ->assertSessionHas('success', 'Pembayaran berhasil disimulasikan. Bengkel Anda telah aktif.');
+            ->assertSessionHas('success', 'Konfirmasi pembayaran berhasil dicatat. Bengkel Anda telah aktif.');
         $this->assertDatabaseHas('subscription_invoices', [
             'invoice_number' => $invoice,
             'payment_method' => 'va_bca',
@@ -184,12 +220,15 @@ class TenantRegistrationControllerTest extends TestCase
         $this->assertDatabaseCount('tenants', 1);
         $this->post(route('logout'))->assertRedirect(route('login'));
         $this->post(route('login.proses'), [
-            'email' => $customer->email,
+            'email' => $customer->fresh()->email,
             'password' => 'password123',
             'role' => 'user',
-        ])->assertRedirect(route('user.menu'));
+        ])->assertRedirect(route('owner.home'));
         $this->assertAuthenticatedAs($customer->fresh());
-        Event::assertDispatched(TenantCreated::class);
+        $profile = $tenant->run(fn () => DB::connection('tenant')->table('workshop_settings')->where('id', 1)->first());
+        $this->assertSame('Pemilik Akun', $profile->owner_name);
+        $this->assertSame('pemilik-utama@example.test', $profile->owner_email);
+        $this->assertSame('Jalan Utama No. 10', $profile->address);
     }
 
     public function test_guest_cannot_open_or_submit_tenant_creation(): void
@@ -207,18 +246,28 @@ class TenantRegistrationControllerTest extends TestCase
     public function test_tenant_domain_uses_the_current_host_when_no_base_domain_is_configured(): void
     {
         config(['tenancy.base_domain' => null]);
-        Event::fake([TenantCreated::class]);
-        $customer = User::factory()->create(['role' => 'Pelanggan']);
+        $customer = User::factory()->create([
+            'role' => 'Pelanggan',
+            'phone' => '08123456789',
+            'password' => 'password123',
+        ]);
 
         $response = $this->actingAs($customer)->post(route('tenant.store'), [
             'tenant_name' => 'Bengkel Host',
             'subdomain' => 'bengkel-host',
+            'owner_name' => 'Pemilik Host',
+            'owner_email' => 'pemilik-host@example.test',
+            'owner_password' => 'password123',
+            'owner_password_confirmation' => 'password123',
+            'phone' => '08123456789',
+            'address' => 'Jalan Host No. 1',
+            'city' => 'Jakarta',
             'package' => 'starter',
         ]);
         $tenantId = $customer->fresh()->tenant_id;
         $response->assertRedirect(route('tenant.payment.show', ['tenant' => $tenantId]));
         $this->assertDatabaseHas('domains', [
-            'domain' => 'bengkel-host.yuma.yume.tech',
+            'domain' => 'bengkel-host.yumayume.id',
             'tenant_id' => $tenantId,
         ]);
     }
@@ -226,12 +275,22 @@ class TenantRegistrationControllerTest extends TestCase
     #[DataProvider('packagePrices')]
     public function test_registration_creates_an_invoice_for_the_selected_package(string $package, int $amount): void
     {
-        Event::fake([TenantCreated::class]);
-        $customer = User::factory()->create(['role' => 'Pelanggan']);
+        $customer = User::factory()->create([
+            'role' => 'Pelanggan',
+            'phone' => '08123456789',
+            'password' => 'password123',
+        ]);
 
         $response = $this->actingAs($customer)->post(route('tenant.store'), [
             'tenant_name' => 'Bengkel Paket '.ucfirst($package),
             'subdomain' => 'bengkel-'.$package,
+            'owner_name' => 'Pemilik Paket',
+            'owner_email' => 'owner-'.$package.'@example.test',
+            'owner_password' => 'password123',
+            'owner_password_confirmation' => 'password123',
+            'phone' => '08123456789',
+            'address' => 'Jalan Paket No. 1',
+            'city' => 'Bandung',
             'package' => $package,
         ]);
         $tenantId = $customer->fresh()->tenant_id;
@@ -284,7 +343,7 @@ class TenantRegistrationControllerTest extends TestCase
             'tenant_name' => 'Tenant Awal',
             'package' => 'starter',
         ]);
-        $existingTenant->createDomain('bengkel-terpakai.yuma.yume.tech');
+        $existingTenant->createDomain('bengkel-terpakai.yumayume.id');
         $customer = User::factory()->create(['role' => 'Pelanggan']);
 
         $this->actingAs($customer)

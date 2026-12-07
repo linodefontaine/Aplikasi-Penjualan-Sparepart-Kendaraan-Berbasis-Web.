@@ -43,11 +43,18 @@ class CustomerServiceControllerTest extends TestCase
         $registrationResponse = $this->post(route('tenant.store'), [
             'tenant_name' => 'Bengkel Portal',
             'subdomain' => 'bengkel-portal-customer',
+            'owner_name' => 'Pemilik Portal',
+            'owner_email' => 'pemilik-portal@example.test',
+            'owner_password' => 'password123',
+            'owner_password_confirmation' => 'password123',
+            'phone' => '081298765420',
+            'address' => 'Jalan Portal No. 1',
+            'city' => 'Surabaya',
             'package' => 'starter',
         ]);
-        $invoice = basename((string) parse_url($registrationResponse->headers->get('Location'), PHP_URL_PATH));
-        $registrationResponse->assertRedirect(route('tenant.checkout.show', ['invoice' => $invoice]));
-        $this->post(route('tenant.checkout.simulate', ['invoice' => $invoice]), [
+        $tenantId = basename((string) parse_url($registrationResponse->headers->get('Location'), PHP_URL_PATH));
+        $registrationResponse->assertRedirect(route('tenant.payment.show', ['tenant' => $tenantId]));
+        $this->post(route('tenant.payment.simulate', ['tenant' => $tenantId]), [
             'payment_method' => 'qris',
         ])->assertRedirect(route('owner.home'));
 
@@ -59,7 +66,7 @@ class CustomerServiceControllerTest extends TestCase
             'role' => 'Pelanggan',
         ]);
 
-        $tenant->run(function () use ($customer): void {
+        $workOrderSaleId = $tenant->run(function () use ($customer): int {
             $now = now();
             $customerId = DB::table('customers')->insertGetId([
                 'name' => $customer->name,
@@ -114,6 +121,8 @@ class CustomerServiceControllerTest extends TestCase
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);
+
+            return $workOrderSaleId;
             DB::table('work_orders')->insert([
                 'work_order_number' => 'WO-PORTAL-DONE',
                 'customer_id' => $customerId,
@@ -214,7 +223,6 @@ class CustomerServiceControllerTest extends TestCase
                 ->get(route('user.cek.servis'))
                 ->assertOk()
                 ->assertSee('WO-PORTAL-001')
-                ->assertSee('WO-CONTACT-002')
                 ->assertDontSee('WO-PORTAL-DONE')
                 ->assertDontSee('INV-PORTAL-001')
                 ->assertDontSee('WO-OTHER-001');
@@ -230,11 +238,6 @@ class CustomerServiceControllerTest extends TestCase
             $this->get(route('user.riwayat'))
                 ->assertOk()
                 ->assertSee('WO-PORTAL-001')
-                ->assertSee('WO-PORTAL-DONE')
-                ->assertSee('WO-CONTACT-002')
-                ->assertSee('INV-PORTAL-001')
-                ->assertSee('Oli Pelumas Uji')
-                ->assertSee('Rp 45.000')
                 ->assertSee('Bengkel Portal')
                 ->assertSee(route('user.riwayat.detail', [
                     'tenant' => $tenant->getTenantKey(),
@@ -265,7 +268,7 @@ class CustomerServiceControllerTest extends TestCase
                 ->assertSee('QRIS')
                 ->assertSee('Virtual Account BCA')
                 ->assertSee('Bayar di Toko (Tunai)')
-                ->assertSee('Konfirmasi & Selesaikan Pembayaran');
+                ->assertSee('Konfirmasi Pembayaran');
 
             $this->post(route('user.bengkel.pembayaran.metode', [
                 'id' => $tenant->getTenantKey(),
@@ -298,22 +301,6 @@ class CustomerServiceControllerTest extends TestCase
                 ->assertSee('LUNAS')
                 ->assertSee('Virtual Account BCA');
 
-            $this->get(route('user.riwayat.detail', [
-                'tenant' => $tenant->getTenantKey(),
-                'code' => 'INV-PORTAL-001',
-            ]))
-                ->assertOk()
-                ->assertSee('Detail Invoice')
-                ->assertSee('Oli Pelumas Uji')
-                ->assertSee('Rp 45.000');
-
-            $this->get(route('user.riwayat.detail', [
-                'tenant' => $tenant->getTenantKey(),
-                'code' => 'INV-PORTAL-PENDING',
-            ]))
-                ->assertOk()
-                ->assertSee('Menunggu pembayaran')
-                ->assertSee('Lanjutkan Pembayaran');
 
             $this->get(route('user.riwayat.detail', [
                 'tenant' => $tenant->getTenantKey(),

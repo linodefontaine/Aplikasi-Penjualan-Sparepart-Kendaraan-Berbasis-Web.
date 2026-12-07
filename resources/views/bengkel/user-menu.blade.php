@@ -6,6 +6,7 @@
     <title>Cari Bengkel - AMAHAY</title>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{{ asset('css/bold-garage.css') }}">
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen font-sans flex flex-col justify-between">
 
@@ -23,12 +24,13 @@
                     <span class="text-base sm:text-lg font-bold tracking-wider text-slate-900">AMAHAY</span>
                 </div>
                 <!-- Menu Navigasi -->
-                <nav class="hidden md:flex items-center space-x-6 text-xs text-slate-500">
-                    <a href="{{ auth()->check() ? route('user.menu') : route('public.bengkel') }}" class="text-amber-700 font-medium">Cari Bengkel</a>
+                <nav class="hidden md:flex items-center space-x-6 text-xs text-zinc-300">
+                    <a href="{{ auth()->check() ? route('user.menu') : route('public.bengkel') }}" class="!text-[#DC2626] hover:!text-[#EF4444] font-medium">Cari Bengkel</a>
                     @auth
-                        <a href="{{ route('user.cek.servis') }}" class="hover:text-slate-900 transition">Cek Status Servis</a>
-                        <a href="{{ route('user.promo') }}" class="hover:text-slate-900 transition">Promo</a>
-                        <a href="{{ route('user.riwayat') }}" class="hover:text-slate-900 transition">Riwayat</a>
+                        <a href="{{ route('user.cek.servis') }}" class="text-zinc-300 hover:!text-white transition">Cek Status Servis</a>
+                        <a href="{{ route('user.pengingat') }}" class="text-zinc-300 hover:!text-white transition">Pengingat Servis Saya</a>
+                        <a href="{{ route('user.promo') }}" class="text-zinc-300 hover:!text-white transition">Promo</a>
+                        <a href="{{ route('user.riwayat') }}" class="text-zinc-300 hover:!text-white transition">Riwayat</a>
                     @endauth
                 </nav>
             </div>
@@ -38,22 +40,23 @@
                 @auth
                 <!-- Tombol Profile -->
                 <button onclick="toggleDropdown()" 
-                    class="flex items-center space-x-2 bg-white border border-slate-200 px-3 py-1.5 rounded-full text-xs cursor-pointer hover:border-slate-200 transition focus:outline-none">
-                    <div class="w-6 h-6 bg-amber-600 rounded-full flex items-center justify-center font-bold text-white">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</div>
-                    <span class="text-slate-900 font-medium max-w-[25vw] sm:max-w-none truncate">{{ auth()->user()->name }}</span>
-                    <svg class="w-3 h-3 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    class="flex items-center gap-2 rounded-full border border-[#3F3F46] bg-[#27272A] px-3 py-1.5 text-sm !text-white cursor-pointer transition hover:bg-[#3F3F46] hover:!text-white focus:outline-none">
+                    <div class="w-6 h-6 bg-[#DC2626] rounded-full flex items-center justify-center font-bold text-white">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</div>
+                    <span class="max-w-[25vw] sm:max-w-none truncate text-sm font-medium !text-white">{{ auth()->user()->name }}</span>
+                    <svg class="w-3 h-3 text-[#A1A1AA]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"></path>
                     </svg>
                 </button>
 
                 <!-- Kotak Menu Dropdown (Awalnya tersembunyi dengan class 'hidden') -->
-                <div id="profile-dropdown" class="absolute right-0 mt-2 w-48 bg-white border border-slate-200 rounded-2xl shadow-xl py-2 hidden z-50 text-xs">
+                <div id="profile-dropdown" class="absolute right-0 mt-2 w-56 rounded-2xl border border-[#E4E4E7] bg-white py-2 text-sm text-[#18181B] shadow-lg hidden z-50">
                     <div class="px-4 py-2 border-b border-slate-200">
-                        <p class="font-bold text-slate-900">{{ auth()->user()->name }}</p>
-                        <p class="text-[10px] text-slate-500">{{ auth()->user()->phone ?: auth()->user()->email }}</p>
+                        <p class="font-bold text-[#18181B]">{{ auth()->user()->name }}</p>
+                        <p class="text-xs text-[#71717A]">{{ auth()->user()->phone ?: auth()->user()->email }}</p>
                     </div>
-                    <a href="{{ route('user.profil.edit') }}" class="block px-4 py-2 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition">⚙️ Edit Profil & Motor</a>
-                    <a href="{{ route('user.riwayat') }}" class="block px-4 py-2 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition">📜 Riwayat Servis Saya</a>
+                    <a href="{{ route('user.profil.edit') }}" class="block px-4 py-2 text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#18181B] transition">⚙️ Edit Profil & Motor</a>
+                    <a href="{{ route('user.riwayat') }}" class="block px-4 py-2 text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#18181B] transition">📜 Riwayat Servis Saya</a>
+                    <a href="{{ route('user.pengingat') }}" class="block px-4 py-2 text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#18181B] transition">🔔 Pengingat Servis Saya</a>
                     <div class="border-t border-slate-200 my-1"></div>
                     <form action="{{ route('logout') }}" method="POST">
                         @csrf
@@ -67,9 +70,10 @@
         </header>
 
         <nav class="md:hidden flex items-center gap-2 overflow-x-auto border-b border-slate-200 px-4 py-2 text-xs text-slate-500">
-            <a href="{{ auth()->check() ? route('user.menu') : route('public.bengkel') }}" class="shrink-0 rounded-lg bg-white px-3 py-2 text-amber-700">Cari Bengkel</a>
+            <a href="{{ auth()->check() ? route('user.menu') : route('public.bengkel') }}" class="shrink-0 rounded-lg bg-white px-3 py-2 !text-[#DC2626] hover:!text-[#EF4444]">Cari Bengkel</a>
             @auth
                 <a href="{{ route('user.cek.servis') }}" class="shrink-0 rounded-lg px-3 py-2 hover:bg-white hover:text-slate-900">Cek Status Servis</a>
+                <a href="{{ route('user.pengingat') }}" class="shrink-0 rounded-lg px-3 py-2 hover:bg-white hover:text-slate-900">Pengingat Servis Saya</a>
                 <a href="{{ route('user.promo') }}" class="shrink-0 rounded-lg px-3 py-2 hover:bg-white hover:text-slate-900">Promo</a>
                 <a href="{{ route('user.riwayat') }}" class="shrink-0 rounded-lg px-3 py-2 hover:bg-white hover:text-slate-900">Riwayat</a>
             @endauth
@@ -162,6 +166,10 @@
             </div>
         </section>
 
+        @auth
+            @include('bengkel.partials.service-reminders')
+        @endauth
+
         <!-- Rekomendasi Terdekat -->
         <section class="max-w-6xl mx-auto px-4 sm:px-6 pb-12 sm:pb-20">
             <div class="mb-4 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
@@ -177,10 +185,17 @@
                     @endphp
                     <article class="relative bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col justify-between gap-5">
                         <div>
+                            @php
+                                $bannerUrl = $tenant->getAttribute('banner_url');
+                            @endphp
+                            <img src="{{ $bannerUrl ?: asset('images/automotive-fallback.svg') }}"
+                                alt="Foto {{ $tenant->getAttribute('tenant_name') }}"
+                                loading="lazy"
+                                class="mb-4 h-40 w-full rounded-xl {{ $bannerUrl ? 'object-cover' : 'bg-zinc-100 object-contain p-4' }}">
                             <div class="text-[10px] text-slate-500 mb-2">
                                 Paket {{ ucfirst((string) $tenant->getAttribute('package')) }}
                             </div>
-                            <h3 class="text-sm font-bold text-slate-900 mb-3 break-words">
+                            <h3 class="text-lg font-semibold text-slate-900 mb-3 break-words">
                                 <a href="{{ route('user.bengkel.detail', ['id' => $tenant->getTenantKey()]) }}" class="after:absolute after:inset-0 after:content-[''] focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500">
                                     {{ $tenant->getAttribute('tenant_name') }}
                                 </a>
@@ -192,16 +207,19 @@
                                 @if ($tenantPhone)
                                     <p>📞 {{ $tenantPhone }}</p>
                                 @endif
+                                @if ($tenant->getAttribute('address') || $tenant->getAttribute('city'))
+                                    <p class="break-words">📍 {{ $tenant->getAttribute('address') }}{{ $tenant->getAttribute('city') ? ', '.$tenant->getAttribute('city') : '' }}</p>
+                                @endif
                                 @if ($tenant->owner)
                                     <p>👤 {{ $tenant->owner->name }}</p>
                                 @endif
                             </div>
                         </div>
                         <div class="relative z-10 flex flex-col gap-2">
-                            <a href="{{ route('user.bengkel.detail', ['id' => $tenant->getTenantKey()]) }}" class="block w-full text-center bg-amber-600 hover:bg-amber-700 text-white font-medium py-2.5 rounded-xl text-xs transition duration-200">
+                            <a href="{{ route('user.bengkel.detail', ['id' => $tenant->getTenantKey()]) }}" class="block w-full text-center bg-amber-600 hover:bg-amber-700 text-white font-semibold py-2.5 rounded-xl text-sm transition duration-200">
                                 Booking & Detail Bengkel
                             </a>
-                            <a href="{{ route('user.bengkel.katalog', ['id' => $tenant->getTenantKey()]) }}" class="block w-full text-center bg-slate-50 hover:bg-slate-50 text-slate-900 font-medium py-2.5 rounded-xl text-xs transition duration-200 border border-slate-200">
+                            <a href="{{ route('user.bengkel.katalog', ['id' => $tenant->getTenantKey()]) }}" class="block w-full text-center bg-white hover:bg-slate-100 text-slate-900 font-semibold py-2.5 rounded-xl text-sm transition duration-200 border border-slate-900">
                                 Beli Sparepart
                             </a>
                         </div>
@@ -231,7 +249,7 @@
 
     <!-- Footer -->
     <footer class="border-t border-slate-200 py-4 px-4 sm:px-6 text-center text-[11px] text-slate-500 flex flex-col sm:flex-row gap-2 sm:justify-between max-w-6xl mx-auto w-full">
-        <span>© AMAHAY 2026</span>
+        <span>© AMAHAY {{ now()->year }}</span>
         <span>SaaS Manajemen Bengkel & Konsumen Portal</span>
     </footer>
 
